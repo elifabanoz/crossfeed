@@ -43,7 +43,8 @@
             "reporter": "reporter",
             "tags": [
                 "CAMPAIGN-A",
-                "offensive-group"
+                "offensive-group",
+                "PentestKit"
             ]
         },
         {
@@ -88,6 +89,7 @@
             "reporter": "reporter",
             "tags": [
                 "CAMPAIGN-A",
+                "ScanKit",
                 "offensive-group"
             ]
         },
