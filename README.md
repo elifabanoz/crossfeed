@@ -50,6 +50,18 @@ crossfeed receive --trust keys --hash-list var/high/hashes.txt --bind 127.0.0.1
 crossfeed send --host 127.0.0.1 var/low/outbox/*.envelope.json var/low/outbox/*.payload
 ```
 
+Feeds from abuse.ch need an Auth-Key in `CROSSFEED_ABUSECH_AUTH_KEY`. `collect` writes the
+same JSONL format that `pack` reads:
+
+```bash
+crossfeed collect --source threatfox --out var/low/collected/threatfox.jsonl
+crossfeed pack --input var/low/collected/threatfox.jsonl --key keys/low.key
+```
+
+Sources are `threatfox` (IOCs first seen in the last day), `urlhaus` (URLs added in the last
+three days) and `malwarebazaar` (the latest 100 samples). Rows without a confidence get a
+per-source default, which `--default-confidence` overrides.
+
 To simulate the diode with containers (the high side has no outbound route at all), see
 [deploy/README.md](deploy/README.md).
 
@@ -69,16 +81,16 @@ tests/         unit tests and a loopback end-to-end test
 
 ## Status
 
-Working: the contract, transport, ordering and the hash list output, with an end-to-end path
-from a local JSONL file to the high side.
+Working: the contract, transport, ordering and the hash list output, feed sources for
+ThreatFox, URLhaus and MalwareBazaar, and an end-to-end path from a feed or a local JSONL file
+to the high side.
 
 Next:
 
-1. Feed sources for abuse.ch (ThreatFox, URLhaus, MalwareBazaar) with recorded fixtures
-2. Low-side indicator store that computes deltas and schedules periodic snapshots
-3. Read-only TAXII 2.1 server on the high side, backed by the archive
-4. Pending deltas spooled to disk instead of memory
-5. Metrics (frames, recoveries, gaps, rejected transfers) for both sides
+1. Low-side indicator store that computes deltas and schedules periodic snapshots
+2. Read-only TAXII 2.1 server on the high side, backed by the archive
+3. Pending deltas spooled to disk instead of memory
+4. Metrics (frames, recoveries, gaps, rejected transfers) for both sides
 
 ## Development
 

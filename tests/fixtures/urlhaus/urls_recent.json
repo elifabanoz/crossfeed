@@ -1,0 +1,315 @@
+{
+    "query_status": "ok",
+    "urls": [
+        {
+            "id": 1000058,
+            "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000058/",
+            "url": "http://198.51.100.27:37861/bin.sh",
+            "url_status": "online",
+            "host": "198.51.100.27",
+            "date_added": "2026-12-12 12:02:08 UTC",
+            "threat": "malware_download",
+            "blacklists": {
+                "spamhaus_dbl": "not listed",
+                "surbl": "not listed"
+            },
+            "reporter": "reporter",
+            "larted": "true",
+            "tags": [
+                "AlphaBot"
+            ]
+        },
+        {
+            "id": 1000057,
+            "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000057/",
+            "url": "http://198.51.100.29:60759/bin.sh",
+            "url_status": "online",
+            "host": "198.51.100.29",
+            "date_added": "2026-12-12 12:02:06 UTC",
+            "threat": "malware_download",
+            "blacklists": {
+                "spamhaus_dbl": "not listed",
+                "surbl": "not listed"
+            },
+            "reporter": "reporter",
+            "larted": "true",
+            "tags": [
+                "AlphaBot"
+            ]
+        },
+        {
+            "id": 1000055,
+            "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000055/",
+            "url": "http://198.51.100.16/arch/motorola-68000",
+            "url_status": "online",
+            "host": "198.51.100.16",
+            "date_added": "2026-12-12 11:51:08 UTC",
+            "threat": "malware_download",
+            "blacklists": {
+                "spamhaus_dbl": "not listed",
+                "surbl": "not listed"
+            },
+            "reporter": "reporter",
+            "larted": "true",
+            "tags": [
+                "198-51-100-16",
+                "elf",
+                "bravobot",
+                "ua-wget"
+            ]
+        },
+        {
+            "id": 1000056,
+            "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000056/",
+            "url": "http://198.51.100.16/arch/x86_64",
+            "url_status": "online",
+            "host": "198.51.100.16",
+            "date_added": "2026-12-12 11:51:08 UTC",
+            "threat": "malware_download",
+            "blacklists": {
+                "spamhaus_dbl": "not listed",
+                "surbl": "not listed"
+            },
+            "reporter": "reporter",
+            "larted": "true",
+            "tags": [
+                "198-51-100-16",
+                "elf",
+                "bravobot",
+                "ua-wget"
+            ]
+        },
+        {
+            "id": 1000053,
+            "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000053/",
+            "url": "http://198.51.100.16/arch/sparc",
+            "url_status": "online",
+            "host": "198.51.100.16",
+            "date_added": "2026-12-12 11:50:13 UTC",
+            "threat": "malware_download",
+            "blacklists": {
+                "spamhaus_dbl": "not listed",
+                "surbl": "not listed"
+            },
+            "reporter": "reporter",
+            "larted": "true",
+            "tags": [
+                "198-51-100-16",
+                "elf",
+                "bravobot",
+                "ua-wget"
+            ]
+        },
+        {
+            "id": 1000054,
+            "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000054/",
+            "url": "http://198.51.100.16/arch/superh-4",
+            "url_status": "online",
+            "host": "198.51.100.16",
+            "date_added": "2026-12-12 11:50:13 UTC",
+            "threat": "malware_download",
+            "blacklists": {
+                "spamhaus_dbl": "not listed",
+                "surbl": "not listed"
+            },
+            "reporter": "reporter",
+            "larted": "true",
+            "tags": [
+                "198-51-100-16",
+                "elf",
+                "bravobot",
+                "ua-wget"
+            ]
+        },
+        {
+            "id": 1000047,
+            "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000047/",
+            "url": "http://198.51.100.16/arch/i686",
+            "url_status": "online",
+            "host": "198.51.100.16",
+            "date_added": "2026-12-12 11:49:14 UTC",
+            "threat": "malware_download",
+            "blacklists": {
+                "spamhaus_dbl": "not listed",
+                "surbl": "not listed"
+            },
+            "reporter": "reporter",
+            "larted": "true",
+            "tags": [
+                "198-51-100-16",
+                "elf",
+                "bravobot",
+                "ua-wget"
+            ]
+        },
+        {
+            "id": 1000048,
+            "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000048/",
+            "url": "http://198.51.100.16/arch/i586",
+            "url_status": "online",
+            "host": "198.51.100.16",
+            "date_added": "2026-12-12 11:49:14 UTC",
+            "threat": "malware_download",
+            "blacklists": {
+                "spamhaus_dbl": "not listed",
+                "surbl": "not listed"
+            },
+            "reporter": "reporter",
+            "larted": "true",
+            "tags": [
+                "198-51-100-16",
+                "elf",
+                "bravobot",
+                "ua-wget"
+            ]
+        },
+        {
+            "id": 1000049,
+            "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000049/",
+            "url": "http://198.51.100.16/arch/armv4l",
+            "url_status": "online",
+            "host": "198.51.100.16",
+            "date_added": "2026-12-12 11:49:14 UTC",
+            "threat": "malware_download",
+            "blacklists": {
+                "spamhaus_dbl": "not listed",
+                "surbl": "not listed"
+            },
+            "reporter": "reporter",
+            "larted": "true",
+            "tags": [
+                "198-51-100-16",
+                "elf",
+                "bravobot",
+                "ua-wget"
+            ]
+        },
+        {
+            "id": 1000050,
+            "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000050/",
+            "url": "http://198.51.100.16/arch/armv5l",
+            "url_status": "online",
+            "host": "198.51.100.16",
+            "date_added": "2026-12-12 11:49:14 UTC",
+            "threat": "malware_download",
+            "blacklists": {
+                "spamhaus_dbl": "not listed",
+                "surbl": "not listed"
+            },
+            "reporter": "reporter",
+            "larted": "true",
+            "tags": [
+                "198-51-100-16",
+                "elf",
+                "bravobot",
+                "ua-wget"
+            ]
+        },
+        {
+            "id": 1000051,
+            "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000051/",
+            "url": "http://198.51.100.16/arch/mipsel",
+            "url_status": "online",
+            "host": "198.51.100.16",
+            "date_added": "2026-12-12 11:49:14 UTC",
+            "threat": "malware_download",
+            "blacklists": {
+                "spamhaus_dbl": "not listed",
+                "surbl": "not listed"
+            },
+            "reporter": "reporter",
+            "larted": "true",
+            "tags": [
+                "198-51-100-16",
+                "elf",
+                "bravobot",
+                "ua-wget"
+            ]
+        },
+        {
+            "id": 1000052,
+            "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000052/",
+            "url": "http://198.51.100.16/arch/mips",
+            "url_status": "online",
+            "host": "198.51.100.16",
+            "date_added": "2026-12-12 11:49:14 UTC",
+            "threat": "malware_download",
+            "blacklists": {
+                "spamhaus_dbl": "not listed",
+                "surbl": "not listed"
+            },
+            "reporter": "reporter",
+            "larted": "true",
+            "tags": [
+                "198-51-100-16",
+                "elf",
+                "bravobot",
+                "ua-wget"
+            ]
+        },
+        {
+            "id": 1000046,
+            "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000046/",
+            "url": "http://198.51.100.4:50994/i",
+            "url_status": "online",
+            "host": "198.51.100.4",
+            "date_added": "2026-12-12 11:32:05 UTC",
+            "threat": "malware_download",
+            "blacklists": {
+                "spamhaus_dbl": "not listed",
+                "surbl": "not listed"
+            },
+            "reporter": "reporter",
+            "larted": "true",
+            "tags": null
+        },
+        {
+            "id": 1000045,
+            "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000045/",
+            "url": "http://198.51.100.24:44361/i",
+            "url_status": "online",
+            "host": "198.51.100.24",
+            "date_added": "2026-12-12 11:03:05 UTC",
+            "threat": "malware_download",
+            "blacklists": {
+                "spamhaus_dbl": "not listed",
+                "surbl": "not listed"
+            },
+            "reporter": "reporter",
+            "larted": "true",
+            "tags": null
+        },
+        {
+            "id": 1000044,
+            "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000044/",
+            "url": "http://198.51.100.10:32943/bin.sh",
+            "url_status": "offline",
+            "host": "198.51.100.10",
+            "date_added": "2026-12-12 11:02:19 UTC",
+            "threat": "malware_download",
+            "blacklists": {
+                "spamhaus_dbl": "not listed",
+                "surbl": "not listed"
+            },
+            "reporter": "reporter",
+            "larted": "false",
+            "tags": null
+        },
+        {
+            "id": 1000043,
+            "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000043/",
+            "url": "http://198.51.100.18:34039/bin.sh",
+            "url_status": "offline",
+            "host": "198.51.100.18",
+            "date_added": "2026-12-12 11:02:18 UTC",
+            "threat": "malware_download",
+            "blacklists": {
+                "spamhaus_dbl": "not listed",
+                "surbl": "not listed"
+            },
+            "reporter": "reporter",
+            "larted": "false",
+            "tags": null
+        }
+    ]
+}

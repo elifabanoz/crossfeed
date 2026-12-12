@@ -46,3 +46,19 @@ class JsonlSource:
             except (IndicatorError, KeyError, ValueError, TypeError) as error:
                 self.skipped += 1
                 log.warning("%s:%d skipped: %s", self.path, number, error)
+
+
+def to_jsonl_line(indicator: Indicator) -> bytes:
+    """Serialize an indicator in the format JsonlSource reads back."""
+    row = {"type": str(indicator.type), "value": indicator.value, "source": indicator.source}
+    if indicator.first_seen is not None:
+        row["first_seen"] = indicator.first_seen.isoformat()
+    if indicator.malware_family is not None:
+        row["malware_family"] = indicator.malware_family
+    if indicator.confidence is not None:
+        row["confidence"] = indicator.confidence
+    if indicator.labels:
+        row["labels"] = list(indicator.labels)
+    if indicator.revoked:
+        row["revoked"] = True
+    return json.dumps(row, ensure_ascii=False, sort_keys=True).encode("utf-8") + b"\n"

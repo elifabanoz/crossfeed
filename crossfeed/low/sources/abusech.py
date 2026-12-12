@@ -1,0 +1,142 @@
+"""Shared parts of the abuse.ch sources (ThreatFox, URLhaus, MalwareBazaar).
+
+All three v1 APIs take the Auth-Key as a request header and wrap their rows in a JSON
+document with a ``query_status`` field. The newer endpoints that take the key in the URL
+path are deliberately not used: URLs end up in proxy and server logs, headers usually do not.
+"""
+
+import json
+import logging
+import os
+import urllib.request
+from collections.abc import Iterable, Iterator, Mapping
+from datetime import UTC, datetime
+from typing import Any
+
+from crossfeed.errors import FetchError, IndicatorError, SourceError
+from crossfeed.low.sources.http import FetchPolicy, fetch
+from crossfeed.stix.indicator import MAX_LABEL_LENGTH, MAX_LABELS, MAX_NAME_LENGTH, Indicator
+
+log = logging.getLogger(__name__)
+
+AUTH_KEY_ENV = "CROSSFEED_ABUSECH_AUTH_KEY"
+TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+
+def auth_key_from_env(environ: Mapping[str, str] = os.environ) -> str:
+    key = environ.get(AUTH_KEY_ENV, "").strip()
+    if not key:
+        raise SourceError(f"{AUTH_KEY_ENV} is not set; abuse.ch APIs require an Auth-Key")
+    if not key.isascii() or not key.isprintable() or any(c.isspace() for c in key):
+        raise SourceError(f"{AUTH_KEY_ENV} contains characters that are not allowed in a header")
+    return key
+
+
+def parse_time(value: Any) -> datetime | None:
+    """Parse ``2026-12-12 12:22:00 UTC``; MalwareBazaar omits the suffix but means UTC too."""
+    if value is None:
+        return None
+    return datetime.strptime(value.removesuffix(" UTC"), TIME_FORMAT).replace(tzinfo=UTC)
+
+
+def labels(*groups: Iterable[Any] | None) -> list[str]:
+    """Collect tags into labels, dropping the ones the indicator model would refuse.
+
+    Tags are free text typed by reporters. One odd tag should cost the tag, not the row.
+    """
+    result: list[str] = []
+    for group in groups:
+        for tag in group or ():
+            if isinstance(tag, str) and 0 < len(tag.strip()) <= MAX_LABEL_LENGTH:
+                result.append(tag.strip())
+    return sorted(set(result))[:MAX_LABELS]
+
+
+def family(value: Any) -> str | None:
+    """Keep a malware name only if the indicator model accepts it; an odd name costs the name."""
+    if isinstance(value, str) and 0 < len(value.strip()) <= MAX_NAME_LENGTH:
+        return value.strip()
+    return None
+
+
+def load_rows(raw: bytes, list_key: str) -> list[Any]:
+    try:
+        document = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise SourceError("response is not valid JSON") from None
+    if not isinstance(document, dict):
+        raise SourceError("response is not a JSON object")
+    status = document.get("query_status")
+    if status == "no_results":
+        return []
+    if status != "ok":
+        raise SourceError(f"query failed with status {str(status)[:64]!r}")
+    rows = document.get(list_key)
+    if not isinstance(rows, list):
+        raise SourceError(f"response has no {list_key!r} list")
+    return rows
+
+
+class AbuseChSource:
+    """Fetch and parse skeleton; subclasses provide the request and the row mapping."""
+
+    name: str
+    host: str
+    list_key: str
+    default_confidence: int
+
+    def __init__(
+        self,
+        *,
+        auth_key: str | None = None,
+        default_confidence: int | None = None,
+        policy: FetchPolicy | None = None,
+        opener: urllib.request.OpenerDirector | None = None,
+    ) -> None:
+        if default_confidence is not None and not 0 <= default_confidence <= 100:
+            raise SourceError("default confidence must be between 0 and 100")
+        # Resolved lazily so that parse() works on recorded responses without a key.
+        self._auth_key = auth_key
+        if default_confidence is not None:
+            self.default_confidence = default_confidence
+        self.policy = policy or FetchPolicy(allowed_hosts=frozenset({self.host}))
+        self.opener = opener
+        self.skipped = 0
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}(host={self.host!r})"
+
+    def request(self, url: str, *, data: bytes | None = None, content_type: str | None = None):
+        headers = {"Auth-Key": self._auth_key or auth_key_from_env(), "Accept": "application/json"}
+        if content_type:
+            headers["Content-Type"] = content_type
+        try:
+            return fetch(url, self.policy, data=data, headers=headers, opener=self.opener)
+        except FetchError as error:
+            if error.status in (401, 403):
+                raise FetchError(
+                    f"{self.host} rejected the Auth-Key (HTTP {error.status})", error.status
+                ) from None
+            raise
+
+    def fetch(self) -> bytes:
+        raise NotImplementedError
+
+    def convert(self, row: Mapping[str, Any]) -> Indicator:
+        raise NotImplementedError
+
+    def parse(self, raw: bytes) -> Iterator[Indicator]:
+        for number, row in enumerate(load_rows(raw, self.list_key), start=1):
+            try:
+                if not isinstance(row, dict):
+                    raise TypeError("row is not an object")
+                yield self.convert(row)
+            except (IndicatorError, KeyError, ValueError, TypeError, AttributeError) as error:
+                self.skipped += 1
+                log.debug("%s row %d skipped: %s", self.name, number, error)
+
+    def indicator(self, kind: str, value: Any, row_confidence: Any = None, **extra) -> Indicator:
+        if not isinstance(value, str):
+            raise TypeError("indicator value is not a string")
+        confidence = self.default_confidence if row_confidence is None else row_confidence
+        return Indicator.create(kind, value, source=self.name, confidence=confidence, **extra)

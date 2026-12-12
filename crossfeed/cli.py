@@ -11,7 +11,8 @@ from crossfeed.errors import CrossfeedError
 from crossfeed.high.intake import Intake
 from crossfeed.high.sinks import ArchiveSink, HashListSink
 from crossfeed.low.packager import Packager
-from crossfeed.low.sources import JsonlSource
+from crossfeed.low.sources import REMOTE_SOURCES, JsonlSource, to_jsonl_line
+from crossfeed.statefile import write_atomic
 from crossfeed.stix import producer_identity, to_stix
 from crossfeed.transport import ChunkingOptions, Reassembler, chunk_transfer
 from crossfeed.transport.udp import SendOptions, receive_forever, send_frames
@@ -25,6 +26,14 @@ def cmd_keygen(args: argparse.Namespace) -> int:
     print(f"key id   {key_id(key.public_key())}")
     print(f"private  {private_path}  (stays on the low side)")
     print(f"public   {public_path}  (copy to the high side trust directory)")
+    return 0
+
+
+def cmd_collect(args: argparse.Namespace) -> int:
+    source = REMOTE_SOURCES[args.source](default_confidence=args.default_confidence)
+    lines = [to_jsonl_line(indicator) for indicator in source.parse(source.fetch())]
+    write_atomic(args.out, b"".join(lines))
+    print(f"{source.name}: {len(lines)} indicators, {source.skipped} rows skipped -> {args.out}")
     return 0
 
 
@@ -99,6 +108,16 @@ def build_parser() -> argparse.ArgumentParser:
     keygen.add_argument("--out", type=Path, default=Path("keys"))
     keygen.add_argument("--name", default="producer")
     keygen.set_defaults(handler=cmd_keygen)
+
+    collect = commands.add_parser("collect", help="fetch a remote feed into a JSONL file")
+    collect.add_argument("--source", choices=sorted(REMOTE_SOURCES), required=True)
+    collect.add_argument("--out", type=Path, required=True)
+    collect.add_argument(
+        "--default-confidence",
+        type=int,
+        help="confidence for rows that carry none (default: per source)",
+    )
+    collect.set_defaults(handler=cmd_collect)
 
     pack = commands.add_parser("pack", help="build a signed transfer from a JSONL file")
     pack.add_argument("--input", type=Path, required=True)
