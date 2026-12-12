@@ -14,6 +14,13 @@ from crossfeed.stix import Indicator, producer_identity, to_stix
 FIXED_TIME = datetime(2026, 12, 12, 9, 0, 0, tzinfo=UTC)
 
 
+@pytest.fixture(autouse=True)
+def no_fsync(monkeypatch):
+    """State files are written with fsync; nothing here tests a crash, and on some disks the
+    flushes take most of the suite's time."""
+    monkeypatch.setattr("crossfeed.statefile.os.fsync", lambda descriptor: None)
+
+
 @pytest.fixture
 def signing_key():
     return generate_key()
