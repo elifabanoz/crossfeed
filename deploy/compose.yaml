@@ -10,9 +10,7 @@ services:
       - ./keys:/app/keys:ro
       - ../examples:/app/examples:ro
       - low-var:/app/var
-    networks:
-      diode:
-        ipv4_address: 172.30.0.2
+    networks: [diode]
 
   high:
     build: ..
@@ -26,16 +24,12 @@ services:
     volumes:
       - ./trust:/app/trust:ro
       - high-var:/app/var
-    networks:
-      diode:
-        ipv4_address: 172.30.0.10
+    networks: [diode]
 
+# No fixed subnet: Docker picks a free range and the services reach each other by name.
 networks:
   diode:
     internal: true
-    ipam:
-      config:
-        - subnet: 172.30.0.0/24
 
 volumes:
   low-var:
