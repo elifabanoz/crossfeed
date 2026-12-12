@@ -62,3 +62,31 @@ def test_stix_object_shape():
     assert obj["pattern_type"] == "stix"
     assert obj["name"] == "Family"
     assert sha256_from_pattern(obj["pattern"]) == "ab" * 32
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"labels": [f"l{n}" for n in range(33)]},
+        {"labels": ["x" * 65]},
+        {"labels": [""]},
+        {"labels": [7]},
+        {"malware_family": "x" * 129},
+        {"malware_family": ""},
+        {"malware_family": 7},
+    ],
+)
+def test_free_text_fields_are_bounded(extra):
+    with pytest.raises(IndicatorError):
+        Indicator.create("sha256", "a" * 64, source="test", **extra)
+
+
+def test_free_text_fields_at_their_limits_are_accepted():
+    indicator = Indicator.create(
+        "sha256",
+        "a" * 64,
+        source="test",
+        labels=[f"{n:02d}" + "x" * 62 for n in range(32)],
+        malware_family="x" * 128,
+    )
+    assert len(indicator.labels) == 32

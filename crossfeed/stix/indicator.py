@@ -27,6 +27,9 @@ class IndicatorType(StrEnum):
 HEX_LENGTH = {IndicatorType.SHA256: 64, IndicatorType.SHA1: 40, IndicatorType.MD5: 32}
 DOMAIN_LABEL = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
 MAX_URL_LENGTH = 2048
+MAX_LABELS = 32
+MAX_LABEL_LENGTH = 64
+MAX_NAME_LENGTH = 128
 
 
 def normalize_value(kind: IndicatorType, raw: str) -> str:
@@ -83,13 +86,25 @@ class Indicator:
         first_seen = extra.get("first_seen")
         if first_seen is not None and first_seen.tzinfo is None:
             raise IndicatorError("first_seen must be timezone-aware")
+        family = extra.get("malware_family")
+        if family is not None and not (
+            isinstance(family, str) and 0 < len(family) <= MAX_NAME_LENGTH
+        ):
+            raise IndicatorError(f"malware family must be 1 to {MAX_NAME_LENGTH} characters")
+        labels = tuple(sorted(set(extra.get("labels", ()))))
+        if len(labels) > MAX_LABELS or not all(
+            isinstance(label, str) and 0 < len(label) <= MAX_LABEL_LENGTH for label in labels
+        ):
+            raise IndicatorError(
+                f"at most {MAX_LABELS} labels of 1 to {MAX_LABEL_LENGTH} characters are allowed"
+            )
         return cls(
             type=kind,
             value=normalize_value(kind, value),
             source=source,
             first_seen=first_seen,
-            malware_family=extra.get("malware_family"),
+            malware_family=family,
             confidence=None if confidence is None else int(confidence),
-            labels=tuple(sorted(set(extra.get("labels", ())))),
+            labels=labels,
             revoked=bool(extra.get("revoked", False)),
         )
