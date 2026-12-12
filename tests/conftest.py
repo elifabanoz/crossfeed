@@ -1,9 +1,14 @@
+import http.client
+import io
+import urllib.request
+import urllib.response
 from datetime import UTC, datetime
 
 import pytest
 
 from crossfeed.contract import Kind, TrustStore, generate_key
 from crossfeed.low.packager import Packager
+from crossfeed.low.sources.http import build_opener
 from crossfeed.stix import Indicator, producer_identity, to_stix
 
 FIXED_TIME = datetime(2026, 12, 12, 9, 0, 0, tzinfo=UTC)
@@ -45,3 +50,35 @@ def sha256_objects(*digests, revoked=()):
 @pytest.fixture
 def snapshot_transfer(make_packager):
     return make_packager().build(sha256_objects("a" * 64, "b" * 64), Kind.SNAPSHOT)
+
+
+class FakeHttps(urllib.request.HTTPSHandler):
+    """Answers HTTPS requests from memory and records them; urllib's own redirect and error
+    handling still runs on the answers."""
+
+    def __init__(self, body=b"", status=200, headers=None, error=None):
+        super().__init__()
+        self.body, self.status, self.headers, self.error = body, status, headers or {}, error
+        self.requests = []
+
+    def https_open(self, request):
+        self.requests.append(request)
+        if self.error is not None:
+            raise self.error
+        headers = http.client.HTTPMessage()
+        for name, value in self.headers.items():
+            headers[name] = value
+        response = urllib.response.addinfourl(
+            io.BytesIO(self.body), headers, request.full_url, self.status
+        )
+        response.msg = "fake"
+        return response
+
+
+@pytest.fixture
+def fake_https():
+    def factory(body=b"", status=200, headers=None, error=None):
+        handler = FakeHttps(body, status, headers, error)
+        return handler, build_opener(handler)
+
+    return factory
