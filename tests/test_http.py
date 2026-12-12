@@ -1,13 +1,16 @@
 import gzip
 import io
 import itertools
+import logging
+import pickle
+import traceback
 import urllib.error
 import zipfile
 
 import pytest
 
 from crossfeed.errors import FetchError
-from crossfeed.low.sources.http import FetchPolicy, fetch, unzip_single
+from crossfeed.low.sources.http import FetchPolicy, SecretUrl, fetch, unzip_single
 
 HOST = "feed.example.test"
 URL = f"https://{HOST}/api/v1/"
@@ -182,3 +185,57 @@ def test_unzip_refuses_encrypted_member():
 def test_unzip_refuses_garbage():
     with pytest.raises(FetchError, match="unreadable archive"):
         unzip_single(b"PK not really", 100)
+
+
+# Secrets in URLs --------------------------------------------------------------------------
+
+KEY = "Sup3rSecretAuthKey-0123456789abcdef"
+EXPORT_URL = f"https://{HOST}/v2/files/exports/{{secret}}/full.json.zip"
+
+
+def chain(error):
+    """The error and everything chained to it, as text."""
+    seen = []
+    while error is not None and error not in seen:
+        seen.append(error)
+        error = error.__cause__ or error.__context__
+    return "".join(repr(e) + str(e) + repr(e.args) for e in seen)
+
+
+def test_secret_url_shows_redacted_everywhere():
+    url = SecretUrl(EXPORT_URL, KEY)
+    # Every way Python turns an object into text, old styles included on purpose.
+    shown = [str(url), repr(url), f"{url}", f"{url!r}", "%s" % url, "{}".format(url)]  # noqa: UP031, UP032
+    assert all("<redacted>" in text and KEY not in text for text in shown)
+    assert KEY in url.reveal()
+    with pytest.raises(TypeError):
+        pickle.dumps(url)
+
+
+@pytest.mark.parametrize("secret", ["", "a/b", "a?b", "a#b", "a b", "a%2Fb", "a@b", "ключ"])
+def test_secrets_that_could_escape_the_path_segment_are_refused(secret):
+    with pytest.raises(ValueError):
+        SecretUrl(EXPORT_URL, secret)
+
+
+def test_connection_errors_never_carry_the_key(fake_https, caplog):
+    leaky = urllib.error.URLError(f"cannot reach https://h/v2/files/exports/{KEY}/full.json.zip")
+    _, opener = fake_https(error=leaky)
+    with caplog.at_level(logging.DEBUG), pytest.raises(FetchError) as caught:
+        fetch(SecretUrl(EXPORT_URL, KEY), POLICY, opener=opener)
+    assert "<redacted>" in str(caught.value)
+    assert KEY not in chain(caught.value)
+    assert KEY not in caplog.text
+
+
+@pytest.mark.parametrize("status", [302, 401, 404, 429, 500])
+def test_fetch_errors_never_carry_the_secret(fake_https, caplog, status):
+    headers = {"Location": f"https://elsewhere.test/{KEY}"}
+    handler, opener = fake_https(f"error for {KEY}".encode(), status=status, headers=headers)
+    with caplog.at_level(logging.DEBUG), pytest.raises(FetchError) as caught:
+        fetch(SecretUrl(EXPORT_URL, KEY), POLICY, opener=opener)
+    assert handler.requests[0].full_url == EXPORT_URL.replace("{secret}", KEY)
+    assert KEY not in chain(caught.value)
+    assert KEY not in "".join(traceback.format_exception(caught.value))
+    assert KEY not in caplog.text
+    assert "<redacted>" in caplog.text

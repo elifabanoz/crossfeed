@@ -12,6 +12,8 @@ to fetch a handful of JSON documents.
 
 import http.client
 import io
+import logging
+import re
 import time
 import urllib.error
 import urllib.request
@@ -25,6 +27,10 @@ from crossfeed.errors import FetchError
 
 USER_AGENT = "crossfeed"
 READ_CHUNK = 64 * 1024
+REDACTED = "<redacted>"
+SECRET_CHARACTERS = re.compile(r"[A-Za-z0-9._~-]+")
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -61,8 +67,45 @@ def check_url(url: str, policy: FetchPolicy) -> str:
     return host
 
 
+class SecretUrl:
+    """A URL with a secret in its path, such as an API key some export endpoints require.
+
+    The real URL exists only for the moment ``fetch`` sends the request (``reveal``). Every
+    other way of turning the object into text (str, repr, format, f-strings, logging) shows
+    the secret as ``<redacted>``, so a SecretUrl can be logged or put into an error message.
+    """
+
+    def __init__(self, template: str, secret: str) -> None:
+        if template.count("{secret}") != 1:
+            raise ValueError("template must contain {secret} exactly once")
+        # Restricting the secret to unreserved URL characters keeps it inside one path
+        # segment: it cannot change the host, the query or the scheme.
+        if not secret or not SECRET_CHARACTERS.fullmatch(secret):
+            raise ValueError("secret contains characters that are not allowed in a URL path")
+        self._template = template
+        self._secret = secret
+
+    def __str__(self) -> str:
+        return self._template.replace("{secret}", REDACTED)
+
+    def __repr__(self) -> str:
+        return f"SecretUrl({str(self)!r})"
+
+    def __format__(self, spec: str) -> str:
+        return format(str(self), spec)
+
+    def __reduce__(self):
+        raise TypeError("SecretUrl cannot be pickled")
+
+    def redact(self, text: str) -> str:
+        return text.replace(self._secret, REDACTED)
+
+    def reveal(self) -> str:
+        return self._template.replace("{secret}", self._secret)
+
+
 def fetch(
-    url: str,
+    url: str | SecretUrl,
     policy: FetchPolicy,
     *,
     data: bytes | None = None,
@@ -72,18 +115,21 @@ def fetch(
 ) -> bytes:
     """Download one document and return its decoded body.
 
-    Error messages name the host and the status but never the request headers, so a secret
-    sent as a header cannot end up in a log line.
+    Error messages name the host and the status, never the request headers or a secret in
+    the URL. Errors are raised outside the ``except`` blocks so that urllib's own exception,
+    which holds the full URL, is not chained to them either.
     """
-    host = check_url(url, policy)
-    request = urllib.request.Request(  # noqa: S310 - check_url allows https only
-        url,
-        data=data,
-        headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip", **(headers or {})},
-        method="GET" if data is None else "POST",
-    )
+    host = check_url(str(url), policy)
+    log.debug("fetching %s", url)
+    failure: FetchError | None = None
     started = clock()
     try:
+        request = urllib.request.Request(  # noqa: S310 - check_url allows https only
+            url.reveal() if isinstance(url, SecretUrl) else url,
+            data=data,
+            headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip", **(headers or {})},
+            method="GET" if data is None else "POST",
+        )
         with (opener or build_opener()).open(request, timeout=policy.timeout_seconds) as response:
             encoding = response.headers.get("Content-Encoding", "identity").strip().lower()
             declared = response.headers.get("Content-Length", "")
@@ -92,10 +138,14 @@ def fetch(
             body = _read_capped(response, host, policy, started, clock)
     except urllib.error.HTTPError as error:
         error.close()
-        raise FetchError(f"{host}: HTTP {error.code}", status=error.code) from None
+        failure = FetchError(f"{host}: HTTP {error.code}", status=error.code)
     except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
-        reason = getattr(error, "reason", error)
-        raise FetchError(f"{host}: {reason}") from None
+        reason = str(getattr(error, "reason", error))
+        if isinstance(url, SecretUrl):
+            reason = url.redact(reason)
+        failure = FetchError(f"{host}: {reason}")
+    if failure is not None:
+        raise failure
     return decode_body(body, encoding, policy.max_decoded_bytes)
 
 
