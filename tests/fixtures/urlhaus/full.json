@@ -1,0 +1,261 @@
+{
+    "1000065": [
+        {
+            "dateadded": "2026-12-12 12:47:20 UTC",
+            "url": "http://198.51.100.11:57574/i",
+            "url_status": "offline",
+            "last_online": null,
+            "threat": "malware_download",
+            "tags": null,
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000065/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000064": [
+        {
+            "dateadded": "2026-12-12 12:47:17 UTC",
+            "url": "http://198.51.100.19:42761/i",
+            "url_status": "online",
+            "last_online": "2026-12-12 12:47:17 UTC",
+            "threat": "malware_download",
+            "tags": null,
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000064/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000063": [
+        {
+            "dateadded": "2026-12-12 12:47:09 UTC",
+            "url": "http://198.51.100.13:54005/bin.sh",
+            "url_status": "online",
+            "last_online": "2026-12-12 12:47:09 UTC",
+            "threat": "malware_download",
+            "tags": null,
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000063/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000062": [
+        {
+            "dateadded": "2026-12-12 12:47:07 UTC",
+            "url": "http://198.51.100.12:59220/bin.sh",
+            "url_status": "online",
+            "last_online": "2026-12-12 12:47:07 UTC",
+            "threat": "malware_download",
+            "tags": null,
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000062/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000061": [
+        {
+            "dateadded": "2026-12-12 12:44:42 UTC",
+            "url": "https://www.site06.example/Chatinstaller.zip",
+            "url_status": "online",
+            "last_online": "2026-12-12 12:44:42 UTC",
+            "threat": "malware_download",
+            "tags": [
+                "campaign-d",
+                "site06.example",
+                "phishing"
+            ],
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000061/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000060": [
+        {
+            "dateadded": "2026-12-12 12:32:16 UTC",
+            "url": "http://198.51.100.11:57574/bin.sh",
+            "url_status": "online",
+            "last_online": "2026-12-12 12:32:16 UTC",
+            "threat": "malware_download",
+            "tags": [
+                "AlphaBot"
+            ],
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000060/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000059": [
+        {
+            "dateadded": "2026-12-12 12:32:06 UTC",
+            "url": "http://198.51.100.29:60759/i",
+            "url_status": "online",
+            "last_online": "2026-12-12 12:32:06 UTC",
+            "threat": "malware_download",
+            "tags": [
+                "AlphaBot"
+            ],
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000059/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000058": [
+        {
+            "dateadded": "2026-12-12 12:02:08 UTC",
+            "url": "http://198.51.100.27:37861/bin.sh",
+            "url_status": "online",
+            "last_online": "2026-12-12 12:02:08 UTC",
+            "threat": "malware_download",
+            "tags": [
+                "AlphaBot"
+            ],
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000058/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000057": [
+        {
+            "dateadded": "2026-12-12 12:02:06 UTC",
+            "url": "http://198.51.100.29:60759/bin.sh",
+            "url_status": "online",
+            "last_online": "2026-12-12 12:02:06 UTC",
+            "threat": "malware_download",
+            "tags": [
+                "AlphaBot"
+            ],
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000057/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000055": [
+        {
+            "dateadded": "2026-12-12 11:51:08 UTC",
+            "url": "http://198.51.100.16/arch/motorola-68000",
+            "url_status": "online",
+            "last_online": "2026-12-12 11:51:08 UTC",
+            "threat": "malware_download",
+            "tags": [
+                "198-51-100-16",
+                "elf",
+                "bravobot",
+                "ua-wget"
+            ],
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000055/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000056": [
+        {
+            "dateadded": "2026-12-12 11:51:08 UTC",
+            "url": "http://198.51.100.16/arch/x86_64",
+            "url_status": "online",
+            "last_online": "2026-12-12 11:51:08 UTC",
+            "threat": "malware_download",
+            "tags": [
+                "198-51-100-16",
+                "elf",
+                "bravobot",
+                "ua-wget"
+            ],
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000056/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000053": [
+        {
+            "dateadded": "2026-12-12 11:50:13 UTC",
+            "url": "http://198.51.100.16/arch/sparc",
+            "url_status": "online",
+            "last_online": "2026-12-12 11:50:13 UTC",
+            "threat": "malware_download",
+            "tags": [
+                "198-51-100-16",
+                "elf",
+                "bravobot",
+                "ua-wget"
+            ],
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000053/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000054": [
+        {
+            "dateadded": "2026-12-12 11:50:13 UTC",
+            "url": "http://198.51.100.16/arch/superh-4",
+            "url_status": "online",
+            "last_online": "2026-12-12 11:50:13 UTC",
+            "threat": "malware_download",
+            "tags": [
+                "198-51-100-16",
+                "elf",
+                "bravobot",
+                "ua-wget"
+            ],
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000054/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000047": [
+        {
+            "dateadded": "2026-12-12 11:49:14 UTC",
+            "url": "http://198.51.100.16/arch/i686",
+            "url_status": "online",
+            "last_online": "2026-12-12 11:49:14 UTC",
+            "threat": "malware_download",
+            "tags": [
+                "198-51-100-16",
+                "elf",
+                "bravobot",
+                "ua-wget"
+            ],
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000047/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000044": [
+        {
+            "dateadded": "2026-12-12 11:02:19 UTC",
+            "url": "http://198.51.100.10:32943/bin.sh",
+            "url_status": "offline",
+            "last_online": null,
+            "threat": "malware_download",
+            "tags": null,
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000044/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000043": [
+        {
+            "dateadded": "2026-12-12 11:02:18 UTC",
+            "url": "http://198.51.100.18:34039/bin.sh",
+            "url_status": "offline",
+            "last_online": null,
+            "threat": "malware_download",
+            "tags": null,
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000043/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000042": [
+        {
+            "dateadded": "2026-12-12 10:08:28 UTC",
+            "url": "http://198.51.100.15:46965/AlphaBot.m",
+            "url_status": "offline",
+            "last_online": null,
+            "threat": "malware_download",
+            "tags": [
+                "elf",
+                "ua-wget"
+            ],
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000042/",
+            "reporter": "reporter"
+        }
+    ],
+    "1000041": [
+        {
+            "dateadded": "2026-12-12 09:03:13 UTC",
+            "url": "https://d6rb7g2hoknvp2.objects.region-1.site03.test/e-invoice.apk",
+            "url_status": "offline",
+            "last_online": null,
+            "threat": "malware_download",
+            "tags": [
+                "apk ",
+                "CAMPAIGN-C"
+            ],
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000041/",
+            "reporter": "reporter"
+        }
+    ]
+}

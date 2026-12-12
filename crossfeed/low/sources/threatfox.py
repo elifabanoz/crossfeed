@@ -11,6 +11,7 @@ from typing import Any
 
 from crossfeed.errors import SourceError
 from crossfeed.low.sources.abusech import AbuseChSource, family, labels, parse_time
+from crossfeed.low.sources.base import Mode
 from crossfeed.stix.indicator import Indicator
 
 API_URL = "https://threatfox-api.abuse.ch/api/v1/"
@@ -30,6 +31,7 @@ class ThreatFoxSource(AbuseChSource):
     name = "threatfox"
     host = "threatfox-api.abuse.ch"
     list_key = "data"
+    modes = frozenset({Mode.RECENT, Mode.FULL})
 
     def __init__(self, *, days: int = 1, compromised_cap: int | None = None, **options) -> None:
         if not 1 <= days <= 7:
@@ -39,6 +41,23 @@ class ThreatFoxSource(AbuseChSource):
         super().__init__(**options)
         self.days = days
         self.compromised_cap = compromised_cap
+
+    def export_row(self, row: Mapping[str, Any]) -> Mapping[str, Any]:
+        tags = row.get("tags")
+        if isinstance(tags, str):
+            # The export joins tags with commas; the query API returns a list.
+            tags = [tag for tag in tags.split(",") if tag.strip()]
+        return {
+            "ioc": row["ioc_value"],
+            "ioc_type": row["ioc_type"],
+            "threat_type": row.get("threat_type"),
+            "malware": row.get("malware"),
+            "malware_printable": row.get("malware_printable"),
+            "confidence_level": row.get("confidence_level"),
+            "first_seen": row.get("first_seen_utc"),
+            "is_compromised": row.get("is_compromised"),
+            "tags": tags,
+        }
 
     def fetch_recent(self) -> bytes:
         body = json.dumps({"query": "get_iocs", "days": self.days}).encode()

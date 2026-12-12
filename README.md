@@ -90,8 +90,9 @@ tests/         unit tests and a loopback end-to-end test
 ## Status
 
 Working: the contract, transport, ordering and the hash list output, feed sources for
-ThreatFox, URLhaus and MalwareBazaar, and a low-side loop with an indicator store, deltas,
-periodic snapshots and revocation from full reads ([ADR 5](docs/adr/0005-revocation-only-from-full-reads.md)).
+ThreatFox, URLhaus and MalwareBazaar (recent queries, plus full exports for ThreatFox and
+URLhaus), and a low-side loop with an indicator store, deltas, periodic snapshots, expiry and
+revocation ([ADR 6](docs/adr/0006-expiry-and-revocation.md)).
 
 Next:
 

@@ -26,7 +26,7 @@
 | Malformed JSON or STIX causing parser issues        | schema validation of envelope and manifest; payload parsed only after its digest matched       |
 | Packet loss and reordering                          | parity, rounds, snapshots, gap buffering                                                        |
 | Feed endpoint or network path serves hostile responses | HTTPS to an allow-listed host per source, no redirects, timeouts and a download deadline, caps on received and decompressed bytes, rows that fail validation are skipped and counted |
-| Feed credential leaks                               | Auth-Key read from the environment and sent only as a header, never in a URL; errors carry host and status, not headers |
+| Feed credential leaks                               | Auth-Key read from the environment; query APIs get it as a header. Export downloads need it in the URL path: the URL is built only when the request is sent, shown as `<redacted>` in logs, errors and reprs, redirects are refused, and over HTTPS the path is not visible to proxies that do not intercept TLS |
 | Expired indicator lingers or a false positive returns | expiry and revocation are written into the signed objects (ADR 6); receivers decide from the object, not from their clock; a revoked value comes back only under a new id |
 | Compromised feed publishes bad data                 | not solved by transport; source allow list, per-source confidence, revocation in deltas        |
 | Stolen producer key                                 | key stays on the low side with file mode 0600; rotation by installing a new public key and removing the old one on the high side |

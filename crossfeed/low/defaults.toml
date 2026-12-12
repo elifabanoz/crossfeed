@@ -49,7 +49,8 @@ enabled = false
 # ThreatFox sets confidence_level on nearly every row; this covers the rest.
 default_confidence = 50
 recent_every_seconds = 3600
-full_every_seconds = 0
+# Full exports count against a daily download allowance; at most four a day are allowed.
+full_every_seconds = 43200
 days = 1
 
 [sources.urlhaus]
@@ -58,7 +59,7 @@ enabled = false
 # shared hosting.
 default_confidence = 70
 recent_every_seconds = 3600
-full_every_seconds = 0
+full_every_seconds = 43200
 limit = 1000
 
 [sources.malwarebazaar]

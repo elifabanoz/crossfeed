@@ -132,13 +132,8 @@ def test_missing_confidence_uses_the_configured_default():
     assert unset.confidence is None
 
 
-def test_only_recent_mode_is_supported():
-    source = ThreatFoxSource(auth_key="unused")
-    assert source.modes == {Mode.RECENT}
-    with pytest.raises(SourceError, match="full mode"):
-        source.fetch(Mode.FULL)
-    with pytest.raises(SourceError, match="full mode"):
-        list(source.parse(FIXTURE.read_bytes(), Mode.FULL))
+def test_recent_and_full_modes_are_supported():
+    assert ThreatFoxSource(auth_key="unused").modes == {Mode.RECENT, Mode.FULL}
 
 
 def test_odd_tags_cost_the_tag_not_the_row():

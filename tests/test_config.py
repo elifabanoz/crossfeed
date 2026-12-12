@@ -30,6 +30,7 @@ def test_packaged_defaults_load():
         "ipv4": 30,
     }
     assert (config.expire_after_missing, config.prune_inactive_after_days) == (3, 7)
+    assert config.sources["threatfox"].full_every_seconds == 43200
 
 
 def test_site_file_overrides_single_keys(tmp_path):

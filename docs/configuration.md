@@ -31,11 +31,17 @@ A source is read in one of two modes:
   `expire_after_missing` consecutive full reads of every full-mode source that reported it.
 
 Each source declares the modes it supports, and the configuration schedules them with
-`recent_every_seconds` and `full_every_seconds` (0 turns a mode off). The abuse.ch sources
-support recent reads only. A local JSONL file under `[files.<name>]` is a complete list
-maintained by hand and is read in full mode; a row with `"revoked": true` marks a false
-positive. A source may also limit its full reads, for example to a daily download allowance;
-such limits count failed attempts too.
+`recent_every_seconds` and `full_every_seconds` (0 turns a mode off). ThreatFox and URLhaus
+support both; MalwareBazaar supports recent reads only. A local JSONL file under
+`[files.<name>]` is a complete list maintained by hand and is read in full mode; a row with
+`"revoked": true` marks a false positive.
+
+The abuse.ch full exports are served only with the Auth-Key in the URL path. crossfeed builds
+that URL only when the request is sent and shows the key as `<redacted>` in every log line,
+error message and repr; redirects are refused. An export counts against a daily download
+allowance, so full reads run at most every six hours and at most four times per UTC day, and
+a failed attempt counts too. The defaults read each export twice a day. Parsing an export
+needs about four times its unzipped size in memory (about 650 MB for URLhaus in late 2026).
 
 ## Expiry, revocation and pruning
 

@@ -1,0 +1,524 @@
+{
+    "1000040": [
+        {
+            "ioc_value": "82560ea5914e1784b2ba910cfd75961b2649bd8595a3a9a87ec276c95e42f305",
+            "ioc_type": "sha256_hash",
+            "threat_type": "payload",
+            "malware": "unknown",
+            "malware_alias": null,
+            "malware_printable": "Unknown malware",
+            "first_seen_utc": "2026-12-12 12:36:21",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "TriageBot",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000039": [
+        {
+            "ioc_value": "95135bd284c5eea735999ac6f56793e638e9e68b1c99b14a77313fcf2d194e66",
+            "ioc_type": "sha256_hash",
+            "threat_type": "payload",
+            "malware": "unknown",
+            "malware_alias": null,
+            "malware_printable": "Unknown malware",
+            "first_seen_utc": "2026-12-12 12:36:20",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "TriageBot",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000038": [
+        {
+            "ioc_value": "dd89f337a5a50402e85d44ddf386a019d080d18b5a812da74e35e0d3f008841c",
+            "ioc_type": "sha256_hash",
+            "threat_type": "payload",
+            "malware": "unknown",
+            "malware_alias": null,
+            "malware_printable": "Unknown malware",
+            "first_seen_utc": "2026-12-12 12:36:19",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "TriageBot",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000037": [
+        {
+            "ioc_value": "0b0a619dd228e6f579a47b016b42265235045c2bd280be43a89d6fa3c129ee30",
+            "ioc_type": "sha256_hash",
+            "threat_type": "payload",
+            "malware": "unknown",
+            "malware_alias": null,
+            "malware_printable": "Unknown malware",
+            "first_seen_utc": "2026-12-12 12:36:18",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "TriageBot",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000036": [
+        {
+            "ioc_value": "2fc6d092d1adf16e41eb2d27f0e6d73694d6784bbcbfe1c54c775c3a93a7b258",
+            "ioc_type": "sha256_hash",
+            "threat_type": "payload",
+            "malware": "unknown",
+            "malware_alias": null,
+            "malware_printable": "Unknown malware",
+            "first_seen_utc": "2026-12-12 12:36:17",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "TriageBot",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000035": [
+        {
+            "ioc_value": "e1869e286b20be91830fb44345451f3fe55aafce23881b538019cbfd80eb679d",
+            "ioc_type": "sha256_hash",
+            "threat_type": "payload",
+            "malware": "osx.hotelstealer",
+            "malware_alias": "Hotel macOS Stealer",
+            "malware_printable": "HotelStealer",
+            "first_seen_utc": "2026-12-12 12:26:50",
+            "last_seen_utc": null,
+            "confidence_level": 100,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "HotelStealer,PasteRun,VeilKit,macOS",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000034": [
+        {
+            "ioc_value": "198.51.100.2:80",
+            "ioc_type": "ip:port",
+            "threat_type": "botnet_cc",
+            "malware": "unknown",
+            "malware_alias": null,
+            "malware_printable": "Unknown malware",
+            "first_seen_utc": "2026-12-12 12:23:49",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "CAMPAIGN-A,CAMPAIGN-B,offensive-group",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000033": [
+        {
+            "ioc_value": "198.51.100.3:8080",
+            "ioc_type": "ip:port",
+            "threat_type": "botnet_cc",
+            "malware": "unknown",
+            "malware_alias": null,
+            "malware_printable": "Unknown malware",
+            "first_seen_utc": "2026-12-12 12:23:48",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "CAMPAIGN-A,ScanKit,offensive-group",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000030": [
+        {
+            "ioc_value": "198.51.100.6:80",
+            "ioc_type": "ip:port",
+            "threat_type": "botnet_cc",
+            "malware": "unknown",
+            "malware_alias": null,
+            "malware_printable": "Unknown malware",
+            "first_seen_utc": "2026-12-12 12:23:28",
+            "last_seen_utc": null,
+            "confidence_level": 50,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "CAMPAIGN-A,CAMPAIGN-B,offensive-group",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000031": [
+        {
+            "ioc_value": "198.51.100.6:443",
+            "ioc_type": "ip:port",
+            "threat_type": "botnet_cc",
+            "malware": "unknown",
+            "malware_alias": null,
+            "malware_printable": "Unknown malware",
+            "first_seen_utc": "2026-12-12 12:23:28",
+            "last_seen_utc": null,
+            "confidence_level": 50,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "CAMPAIGN-A,CAMPAIGN-B,offensive-group",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000032": [
+        {
+            "ioc_value": "198.51.100.5:443",
+            "ioc_type": "ip:port",
+            "threat_type": "botnet_cc",
+            "malware": "unknown",
+            "malware_alias": null,
+            "malware_printable": "Unknown malware",
+            "first_seen_utc": "2026-12-12 12:23:28",
+            "last_seen_utc": null,
+            "confidence_level": 50,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "CAMPAIGN-A,CAMPAIGN-B,offensive-group",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000029": [
+        {
+            "ioc_value": "198.51.100.7:80",
+            "ioc_type": "ip:port",
+            "threat_type": "botnet_cc",
+            "malware": "unknown",
+            "malware_alias": null,
+            "malware_printable": "Unknown malware",
+            "first_seen_utc": "2026-12-12 12:23:26",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "CAMPAIGN-A,CAMPAIGN-B,offensive-group",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000021": [
+        {
+            "ioc_value": "http://198.51.100.9:43436/bin.sh",
+            "ioc_type": "url",
+            "threat_type": "payload_delivery",
+            "malware": "elf.alphabot",
+            "malware_alias": null,
+            "malware_printable": "AlphaBot",
+            "first_seen_utc": "2026-12-12 12:19:12",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "elf,iot",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000022": [
+        {
+            "ioc_value": "http://198.51.100.21:36578/bin.sh",
+            "ioc_type": "url",
+            "threat_type": "payload_delivery",
+            "malware": "elf.bravobot",
+            "malware_alias": "BravoVariant",
+            "malware_printable": "BravoBot",
+            "first_seen_utc": "2026-12-12 12:19:12",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "elf,iot",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000019": [
+        {
+            "ioc_value": "http://198.51.100.17:39153/AlphaBot.a",
+            "ioc_type": "url",
+            "threat_type": "payload_delivery",
+            "malware": "elf.alphabot",
+            "malware_alias": null,
+            "malware_printable": "AlphaBot",
+            "first_seen_utc": "2026-12-12 12:19:11",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "elf,iot,AlphaBot",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000020": [
+        {
+            "ioc_value": "http://198.51.100.8:36023/bin.sh",
+            "ioc_type": "url",
+            "threat_type": "payload_delivery",
+            "malware": "elf.alphabot",
+            "malware_alias": null,
+            "malware_printable": "AlphaBot",
+            "first_seen_utc": "2026-12-12 12:19:11",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "elf,iot",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000018": [
+        {
+            "ioc_value": "http://198.51.100.14:50107/i",
+            "ioc_type": "url",
+            "threat_type": "payload_delivery",
+            "malware": "elf.bravobot",
+            "malware_alias": "BravoVariant",
+            "malware_printable": "BravoBot",
+            "first_seen_utc": "2026-12-12 12:19:10",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "elf,iot",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000017": [
+        {
+            "ioc_value": "site02.example",
+            "ioc_type": "domain",
+            "threat_type": "botnet_cc",
+            "malware": "win.charlierat",
+            "malware_alias": null,
+            "malware_printable": "CharlieRAT",
+            "first_seen_utc": "2026-12-12 12:05:11",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "charlierat",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000012": [
+        {
+            "ioc_value": "site01.test",
+            "ioc_type": "domain",
+            "threat_type": "botnet_cc",
+            "malware": "win.charlierat",
+            "malware_alias": null,
+            "malware_printable": "CharlieRAT",
+            "first_seen_utc": "2026-12-12 11:50:14",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "charlierat",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000009": [
+        {
+            "ioc_value": "compromised-shop.example.test",
+            "ioc_type": "domain",
+            "threat_type": "payload_delivery",
+            "malware": "win.echostealer",
+            "malware_alias": null,
+            "malware_printable": "EchoStealer",
+            "first_seen_utc": "2026-12-12 11:12:15",
+            "last_seen_utc": null,
+            "confidence_level": 100,
+            "is_compromised": true,
+            "reference": null,
+            "tags": "EchoStealer",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000008": [
+        {
+            "ioc_value": "192.0.2.80:443",
+            "ioc_type": "ip:port",
+            "threat_type": "botnet_cc",
+            "malware": "win.indiac2",
+            "malware_alias": null,
+            "malware_printable": "IndiaC2",
+            "first_seen_utc": "2026-12-12 11:05:08",
+            "last_seen_utc": null,
+            "confidence_level": 100,
+            "is_compromised": true,
+            "reference": null,
+            "tags": "indiac2",
+            "anonymous": 1,
+            "reporter": "reporter"
+        }
+    ],
+    "1000005": [
+        {
+            "ioc_value": "7a23e39b.site07.test",
+            "ioc_type": "domain",
+            "threat_type": "payload_delivery",
+            "malware": "js.golfinject",
+            "malware_alias": null,
+            "malware_printable": "GolfInject",
+            "first_seen_utc": "2026-12-12 10:55:33",
+            "last_seen_utc": null,
+            "confidence_level": 90,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "GolfInject,PasteRun,ChainHiding",
+            "anonymous": 1,
+            "reporter": "reporter"
+        }
+    ],
+    "1000006": [
+        {
+            "ioc_value": "c70c4377.site07.test",
+            "ioc_type": "domain",
+            "threat_type": "payload_delivery",
+            "malware": "js.golfinject",
+            "malware_alias": null,
+            "malware_printable": "GolfInject",
+            "first_seen_utc": "2026-12-12 10:55:33",
+            "last_seen_utc": null,
+            "confidence_level": 90,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "GolfInject,PasteRun,ChainHiding",
+            "anonymous": 1,
+            "reporter": "reporter"
+        }
+    ],
+    "1000007": [
+        {
+            "ioc_value": "7ebd29e6.site05.test",
+            "ioc_type": "domain",
+            "threat_type": "payload_delivery",
+            "malware": "js.golfinject",
+            "malware_alias": null,
+            "malware_printable": "GolfInject",
+            "first_seen_utc": "2026-12-12 10:55:33",
+            "last_seen_utc": null,
+            "confidence_level": 90,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "GolfInject,PasteRun,ChainHiding",
+            "anonymous": 1,
+            "reporter": "reporter"
+        }
+    ],
+    "1000004": [
+        {
+            "ioc_value": "https://site04.example/api/artifacts/loader.jar",
+            "ioc_type": "url",
+            "threat_type": "payload_delivery",
+            "malware": "unknown_loader",
+            "malware_alias": null,
+            "malware_printable": "Unknown Loader",
+            "first_seen_utc": "2026-12-12 06:22:45",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": null,
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000002": [
+        {
+            "ioc_value": "7254ed921bd7a1cde92c79960c4e72a73ab7fad9",
+            "ioc_type": "sha1_hash",
+            "threat_type": "payload",
+            "malware": "win.deltastealer",
+            "malware_alias": null,
+            "malware_printable": "DeltaStealer",
+            "first_seen_utc": "2026-12-11 00:32:33",
+            "last_seen_utc": null,
+            "confidence_level": 95,
+            "is_compromised": false,
+            "reference": null,
+            "tags": null,
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000003": [
+        {
+            "ioc_value": "285f91cdc44fb3ceb91417318b8ac940",
+            "ioc_type": "md5_hash",
+            "threat_type": "payload",
+            "malware": "win.deltastealer",
+            "malware_alias": null,
+            "malware_printable": "DeltaStealer",
+            "first_seen_utc": "2026-12-11 00:32:33",
+            "last_seen_utc": null,
+            "confidence_level": 95,
+            "is_compromised": false,
+            "reference": null,
+            "tags": null,
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000000": [
+        {
+            "ioc_value": "68bfbc2c3c9fef103d070f5f709830fee6e645ea",
+            "ioc_type": "sha1_hash",
+            "threat_type": "payload",
+            "malware": "js.foxtrotloader",
+            "malware_alias": "SLOWDRIP",
+            "malware_printable": "FoxtrotLoader",
+            "first_seen_utc": "2026-12-11 00:32:31",
+            "last_seen_utc": null,
+            "confidence_level": 95,
+            "is_compromised": false,
+            "reference": null,
+            "tags": null,
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000001": [
+        {
+            "ioc_value": "bdc139f08ccdb32aa1f57c7fc2d4af5b",
+            "ioc_type": "md5_hash",
+            "threat_type": "payload",
+            "malware": "js.foxtrotloader",
+            "malware_alias": "SLOWDRIP",
+            "malware_printable": "FoxtrotLoader",
+            "first_seen_utc": "2026-12-11 00:32:31",
+            "last_seen_utc": null,
+            "confidence_level": 95,
+            "is_compromised": false,
+            "reference": null,
+            "tags": null,
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ]
+}

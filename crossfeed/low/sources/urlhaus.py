@@ -8,6 +8,7 @@ from typing import Any
 
 from crossfeed.errors import SourceError
 from crossfeed.low.sources.abusech import AbuseChSource, labels, parse_time
+from crossfeed.low.sources.base import Mode
 from crossfeed.stix.indicator import Indicator
 
 API_URL = "https://urlhaus-api.abuse.ch/v1/urls/recent/"
@@ -18,6 +19,8 @@ class UrlhausSource(AbuseChSource):
     name = "urlhaus"
     host = "urlhaus-api.abuse.ch"
     list_key = "urls"
+    # The full export lists URLs that are online or were added in the last 90 days.
+    modes = frozenset({Mode.RECENT, Mode.FULL})
 
     def __init__(self, *, limit: int = MAX_LIMIT, **options) -> None:
         if not 1 <= limit <= MAX_LIMIT:
@@ -28,6 +31,14 @@ class UrlhausSource(AbuseChSource):
     def fetch_recent(self) -> bytes:
         url = API_URL if self.limit == MAX_LIMIT else f"{API_URL}limit/{self.limit}/"
         return self.request(url)
+
+    def export_row(self, row: Mapping[str, Any]) -> Mapping[str, Any]:
+        return {
+            "url": row["url"],
+            "date_added": row.get("dateadded"),
+            "threat": row.get("threat"),
+            "tags": row.get("tags"),
+        }
 
     def convert(self, row: Mapping[str, Any]) -> Indicator:
         return self.indicator(

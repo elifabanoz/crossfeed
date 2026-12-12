@@ -1,8 +1,12 @@
 """Shared parts of the abuse.ch sources (ThreatFox, URLhaus, MalwareBazaar).
 
-All three v1 APIs take the Auth-Key as a request header and wrap their rows in a JSON
-document with a ``query_status`` field. The newer endpoints that take the key in the URL
-path are deliberately not used: URLs end up in proxy and server logs, headers usually do not.
+Recent reads use the v1 query APIs, which take the Auth-Key as a request header and wrap
+their rows in a JSON document with a ``query_status`` field.
+
+Full reads use the export files, which are served only with the Auth-Key in the URL path.
+The URL is a ``SecretUrl``: the key is put into it only when the request is sent, and every
+log line, error message and repr shows it as ``<redacted>``. Exports count against a daily
+download allowance, so full reads are limited to one every six hours and four a day.
 """
 
 import json
@@ -15,13 +19,21 @@ from typing import Any
 
 from crossfeed.errors import FetchError, IndicatorError, SourceError
 from crossfeed.low.sources.base import Mode
-from crossfeed.low.sources.http import FetchPolicy, fetch
+from crossfeed.low.sources.http import FetchPolicy, SecretUrl, fetch, unzip_single
 from crossfeed.stix.indicator import MAX_LABEL_LENGTH, MAX_LABELS, MAX_NAME_LENGTH, Indicator
 
 log = logging.getLogger(__name__)
 
 AUTH_KEY_ENV = "CROSSFEED_ABUSECH_AUTH_KEY"
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+# A full export is a ZIP of one JSON file. Measured in December 2026: ThreatFox 7 MB zipped,
+# 116 MB unzipped; URLhaus 10 MB and 157 MB. Parsing takes about four times the unzipped size
+# in memory.
+FULL_EXPORT_POLICY = {
+    "max_bytes": 64 * 1024 * 1024,
+    "max_decoded_bytes": 512 * 1024 * 1024,
+    "deadline_seconds": 900.0,
+}
 
 
 def auth_key_from_env(environ: Mapping[str, str] = os.environ) -> str:
@@ -60,6 +72,21 @@ def family(value: Any) -> str | None:
     return None
 
 
+def load_export_rows(raw: bytes, member_limit: int) -> Iterator[Any]:
+    """Rows of a full export: a ZIP holding one JSON object that maps ids to row lists."""
+    try:
+        document = json.loads(unzip_single(raw, member_limit))
+    except (ValueError, RecursionError):
+        raise SourceError("export is not valid JSON") from None
+    if not isinstance(document, dict):
+        raise SourceError("export is not a JSON object")
+    for rows in document.values():
+        if isinstance(rows, list):
+            yield from rows
+        else:
+            yield rows
+
+
 def load_rows(raw: bytes, list_key: str) -> list[Any]:
     try:
         document = json.loads(raw)
@@ -79,16 +106,14 @@ def load_rows(raw: bytes, list_key: str) -> list[Any]:
 
 
 class AbuseChSource:
-    """Fetch and parse skeleton; subclasses provide the request and the row mapping.
-
-    Only recent queries are implemented. The full exports are served only with the Auth-Key
-    in the URL path, which this code does not do.
-    """
+    """Fetch and parse skeleton; subclasses provide the requests and the row mappings."""
 
     name: str
     host: str
     list_key: str
     modes = frozenset({Mode.RECENT})
+    min_full_interval_seconds = 6 * 3600
+    max_full_reads_per_day = 4
 
     def __init__(
         self,
@@ -104,24 +129,43 @@ class AbuseChSource:
         self._auth_key = auth_key
         self.default_confidence = default_confidence
         self.policy = policy or FetchPolicy(allowed_hosts=frozenset({self.host}))
+        self.full_policy = FetchPolicy(allowed_hosts=frozenset({self.host}), **FULL_EXPORT_POLICY)
         self.opener = opener
         self.skipped = 0
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(host={self.host!r})"
 
+    def key(self) -> str:
+        return self._auth_key or auth_key_from_env()
+
     def request(self, url: str, *, data: bytes | None = None, content_type: str | None = None):
-        headers = {"Auth-Key": self._auth_key or auth_key_from_env(), "Accept": "application/json"}
+        headers = {"Auth-Key": self.key(), "Accept": "application/json"}
         if content_type:
             headers["Content-Type"] = content_type
+        return self._checked(
+            lambda: fetch(url, self.policy, data=data, headers=headers, opener=self.opener)
+        )
+
+    def export_url(self, name: str) -> SecretUrl:
+        """The one place an export URL with the key is described."""
+        return SecretUrl(f"https://{self.host}/v2/files/exports/{{secret}}/{name}", self.key())
+
+    def fetch_full(self) -> bytes:
+        url = self.export_url("full.json.zip")
+        return self._checked(lambda: fetch(url, self.full_policy, opener=self.opener))
+
+    def _checked(self, call):
+        failure = None
         try:
-            return fetch(url, self.policy, data=data, headers=headers, opener=self.opener)
+            return call()
         except FetchError as error:
-            if error.status in (401, 403):
-                raise FetchError(
-                    f"{self.host} rejected the Auth-Key (HTTP {error.status})", error.status
-                ) from None
-            raise
+            if error.status not in (401, 403):
+                raise
+            failure = FetchError(
+                f"{self.host} rejected the Auth-Key (HTTP {error.status})", error.status
+            )
+        raise failure
 
     def check_mode(self, mode: Mode) -> None:
         if mode not in self.modes:
@@ -129,7 +173,7 @@ class AbuseChSource:
 
     def fetch(self, mode: Mode = Mode.RECENT) -> bytes:
         self.check_mode(mode)
-        return self.fetch_recent()
+        return self.fetch_full() if mode is Mode.FULL else self.fetch_recent()
 
     def fetch_recent(self) -> bytes:
         raise NotImplementedError
@@ -137,13 +181,21 @@ class AbuseChSource:
     def convert(self, row: Mapping[str, Any]) -> Indicator:
         raise NotImplementedError
 
+    def export_row(self, row: Mapping[str, Any]) -> Mapping[str, Any]:
+        """Map a full export row onto the field names of the query API."""
+        raise NotImplementedError
+
     def parse(self, raw: bytes, mode: Mode = Mode.RECENT) -> Iterator[Indicator]:
         self.check_mode(mode)
-        for number, row in enumerate(load_rows(raw, self.list_key), start=1):
+        if mode is Mode.FULL:
+            rows = load_export_rows(raw, self.full_policy.max_decoded_bytes)
+        else:
+            rows = load_rows(raw, self.list_key)
+        for number, row in enumerate(rows, start=1):
             try:
                 if not isinstance(row, dict):
                     raise TypeError("row is not an object")
-                yield self.convert(row)
+                yield self.convert(self.export_row(row) if mode is Mode.FULL else row)
             except (IndicatorError, KeyError, ValueError, TypeError, AttributeError) as error:
                 self.skipped += 1
                 log.debug("%s row %d skipped: %s", self.name, number, error)
