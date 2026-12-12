@@ -2,22 +2,24 @@
 # error so that a typo does not silently fall back to a default.
 
 [low]
-stream = "ti"
 producer = "crossfeed-low"
 key = "keys/low.key"
 state_dir = "var/low"
-# One cycle collects from every source that is due, then sends at most one transfer.
+# One cycle collects from every source that is due, then sends at most one transfer per
+# stream. Snapshots of different streams are spread over the snapshot interval.
 cycle_seconds = 900
 snapshot_every_seconds = 21600
-# An indicator expires after it was missing from this many consecutive full reads of every
-# full-mode source that reported it. Recent reads never end an indicator (ADR 6).
+# An indicator expires after the source that reported it left it out of this many
+# consecutive full reads. Recent reads never end an indicator (ADR 6).
 expire_after_missing = 3
 # Expired and revoked indicators leave the store this many days after the first snapshot
 # that no longer carried them.
 prune_inactive_after_days = 7
 max_objects = 1000000
 max_payload_bytes = 67108864
-# Must not exceed what the receiver accepts after decompression (256 MiB by default there).
+# Per transfer, so per stream. Must not exceed what the receiver accepts after decompression
+# (256 MiB by default there). Above 75 % of it, a warning is logged and the stream is
+# flagged in metrics.json.
 max_decoded_bytes = 268435456
 outbox_keep = 200
 
@@ -51,6 +53,9 @@ default_confidence = 50
 recent_every_seconds = 3600
 # Full exports count against a daily download allowance; at most four a day are allowed.
 full_every_seconds = 43200
+# Each shard is its own stream. The December 2026 full export decodes to about 88 MiB, so
+# four shards of about 22 MiB each stay under 32 MiB with room to grow.
+shards = 4
 days = 1
 
 [sources.urlhaus]
@@ -60,6 +65,8 @@ enabled = false
 default_confidence = 70
 recent_every_seconds = 3600
 full_every_seconds = 43200
+# About 155 MiB decoded in December 2026: eight shards of about 20 MiB.
+shards = 8
 limit = 1000
 
 [sources.malwarebazaar]
@@ -69,4 +76,7 @@ enabled = false
 default_confidence = 80
 recent_every_seconds = 3600
 full_every_seconds = 0
+# Recent reads only and hashes do not age, so this stream only grows; raise shards when the
+# snapshot-size warning appears.
+shards = 1
 selector = "100"

@@ -1,6 +1,7 @@
 """run-low cycles against a real store and packager, delivered to a real high side intake."""
 
 import dataclasses
+import itertools
 import json
 import logging
 from datetime import timedelta
@@ -15,12 +16,13 @@ from crossfeed.errors import SourceError
 from crossfeed.high.intake import Intake
 from crossfeed.high.sinks import ArchiveSink, HashListSink
 from crossfeed.low.config import ConfigError, load_config
-from crossfeed.low.packager import Packager
 from crossfeed.low.scheduler import LowRunner
 from crossfeed.low.sources import JsonlSource
 from crossfeed.low.sources.base import Mode
 from crossfeed.low.store import Store, StoreError
-from crossfeed.stix import Indicator
+from crossfeed.low.streams import Stream, shard_of, stream_name
+from crossfeed.stix import Indicator, IndicatorType
+from crossfeed.stix.normalize import indicator_id
 
 CYCLE = timedelta(minutes=15)
 
@@ -81,10 +83,12 @@ def lab(tmp_path, signing_key, trust):
 
     stores = []
 
-    def runner(*sources, **changes):
+    def runner(*sources, shards=1, **changes):
+        """``shards`` is one count for every source, or a dict by source name."""
         settings = []
         for source in sources:
             full = Mode.FULL in source.modes
+            count = shards.get(source.name, 1) if isinstance(shards, dict) else shards
             settings.append(
                 dataclasses.replace(
                     base.sources["urlhaus"],
@@ -92,22 +96,16 @@ def lab(tmp_path, signing_key, trust):
                     enabled=True,
                     recent_every_seconds=0 if full else 900,
                     full_every_seconds=900 if full else 0,
+                    shards=count,
                 )
             )
         store = Store(config.state_dir / "store.sqlite3", config.max_objects, durable=False)
         stores.append(store)
-        packager = Packager(
-            config.stream,
-            config.producer,
-            signing_key,
-            config.state_dir / "state.json",
-            clock=clock,
-        )
         return LowRunner(
             dataclasses.replace(config, **changes),
             list(zip(settings, sources, strict=True)),
             store,
-            packager,
+            signing_key,
             send,
             clock,
         )
@@ -119,6 +117,7 @@ def lab(tmp_path, signing_key, trust):
         hashes=hashes,
         archive=tmp_path / "high" / "a",
         runner=runner,
+        key=signing_key,
     )
     for store in stores:
         store.close()
@@ -137,17 +136,24 @@ def archived(lab, transfer):
     return json.loads((lab.archive / manifest.stream / f"{manifest.epoch:06d}" / name).read_text())
 
 
+def once(runner):
+    """The single transfer of a cycle on a one-stream setup, or None."""
+    sent = runner.run_once()
+    assert len(sent) <= 1
+    return sent[0] if sent else None
+
+
 def cycles(lab, runner, count):
     sent = []
     for _ in range(count):
         lab.clock.advance()
-        sent.append(runner.run_once())
+        sent.append(once(runner))
     return sent
 
 
 def test_first_cycle_sends_a_snapshot_then_nothing_while_the_feed_is_unchanged(lab):
     runner = lab.runner(RecentFeed("a" * 64, "b" * 64))
-    first = runner.run_once()
+    first = once(runner)
     assert first.manifest.kind is Kind.SNAPSHOT
     assert lab.hashes.current() == {"a" * 64, "b" * 64}
     assert cycles(lab, runner, 3) == [None, None, None]
@@ -159,7 +165,7 @@ def test_a_change_goes_out_as_a_delta(lab):
     runner.run_once()
     feed.window.append("c" * 64)
     lab.clock.advance()
-    delta = runner.run_once()
+    delta = once(runner)
     assert delta.manifest.kind is Kind.DELTA
     # The delta carries the producer identity and the one new indicator.
     assert delta.manifest.payload.object_count == 2
@@ -205,7 +211,7 @@ def test_false_positive_revokes_and_a_return_gets_a_new_id(lab, tmp_path):
     path = tmp_path / "curated.jsonl"
     write_list(path, "a" * 64, "b" * 64)
     runner = lab.runner(JsonlSource(path, "curated"))
-    first = runner.run_once()
+    first = once(runner)
     old_id = next(
         o["id"] for o in archived(lab, first)["objects"] if "a" * 64 in o.get("pattern", "")
     )
@@ -235,7 +241,7 @@ def test_revocation_and_reissue_in_one_delta_leave_the_value_listed(lab, tmp_pat
     runner.collect(lab.clock() + CYCLE)
     write_list(path, "a" * 64)
     lab.clock.advance(2 * CYCLE)
-    delta = runner.run_once()
+    delta = once(runner)
     indicators = [o for o in archived(lab, delta)["objects"] if o["type"] == "indicator"]
     assert sorted(o.get("revoked", False) for o in indicators) == [False, True]
     assert lab.hashes.current() == {"a" * 64}
@@ -248,7 +254,7 @@ def test_ageing_expires_on_the_high_side(lab):
     runner.run_once()
     feed.window = ["b" * 64]
     lab.clock.advance(timedelta(days=1, minutes=1))
-    expiry = runner.run_once()
+    expiry = once(runner)
     assert expiry.manifest.kind is Kind.DELTA
     assert lab.hashes.current() == {"b" * 64}
 
@@ -262,7 +268,7 @@ def test_expired_indicators_are_pruned_after_the_next_snapshot(lab, tmp_path):
     cycles(lab, runner, 3)
     assert runner.store.counts()["expired"] == 1
     lab.clock.advance(timedelta(hours=6))
-    assert runner.run_once().manifest.kind is Kind.SNAPSHOT
+    assert once(runner).manifest.kind is Kind.SNAPSHOT
     lab.clock.advance(timedelta(days=2) - CYCLE)
     runner.run_once()
     assert runner.store.counts()["expired"] == 1
@@ -274,7 +280,7 @@ def test_periodic_snapshot(lab):
     runner = lab.runner(RecentFeed("a" * 64))
     runner.run_once()
     lab.clock.advance(timedelta(hours=6))
-    assert runner.run_once().manifest.kind is Kind.SNAPSHOT
+    assert once(runner).manifest.kind is Kind.SNAPSHOT
 
 
 def test_failing_source_does_not_stop_the_others(lab, caplog):
@@ -310,26 +316,27 @@ def test_outbox_keeps_only_the_newest_transfers(lab):
     outbox = lab.config.state_dir / "outbox"
     names = sorted(p.name for p in outbox.iterdir())
     assert len(names) == 10
-    assert names[-1].startswith("ti-000001-000000000008")
+    assert names[-1].startswith("recent-feed.00-000001-000000000008")
 
 
 def test_oversized_transfer_burns_no_sequence(lab, caplog):
     feed = RecentFeed("a" * 64)
     runner = lab.runner(feed, max_payload_bytes=100)
     with caplog.at_level(logging.ERROR):
-        assert runner.run_once() is None
+        assert runner.run_once() == []
+    assert "packaging recent-feed.00 failed" in caplog.text
     assert "limit is 100" in caplog.text
     assert lab.delivered == []
     runner.config = dataclasses.replace(runner.config, max_payload_bytes=1 << 20)
-    assert runner.run_once().manifest.sequence == 1
+    assert once(runner).manifest.sequence == 1
 
 
 def test_lost_producer_state_is_refused(lab):
     runner = lab.runner(RecentFeed("a" * 64))
     runner.run_once()
-    (lab.config.state_dir / "state.json").unlink()
+    (lab.config.state_dir / "streams" / "recent-feed.00.json").unlink()
     with pytest.raises(StoreError, match="raise the epoch"):
-        runner.package(lab.clock())
+        runner.package(Stream("recent-feed", 0, 1), lab.clock())
 
 
 def test_restart_keeps_schedule_and_numbering(lab):
@@ -337,10 +344,10 @@ def test_restart_keeps_schedule_and_numbering(lab):
     lab.runner(feed).run_once()
     # A new runner on the same state directory, a moment later: not due, nothing to send.
     lab.clock.advance(timedelta(minutes=1))
-    assert lab.runner(feed).run_once() is None
+    assert lab.runner(feed).run_once() == []
     feed.window.append("b" * 64)
     lab.clock.advance()
-    assert lab.runner(feed).run_once().manifest.sequence == 2
+    assert once(lab.runner(feed)).manifest.sequence == 2
 
 
 class FullFeed(RecentFeed):
@@ -367,10 +374,11 @@ def full_runner(lab, feed, every):
         enabled=True,
         recent_every_seconds=0,
         full_every_seconds=every,
+        shards=1,
     )
     runner = lab.runner(RecentFeed())
     return LowRunner(
-        runner.config, [(settings, feed)], runner.store, runner.packager, runner.send, lab.clock
+        runner.config, [(settings, feed)], runner.store, lab.key, runner.send, lab.clock
     )
 
 
@@ -411,6 +419,166 @@ def test_full_interval_below_the_source_minimum_is_rejected(lab):
 def test_transfer_that_would_decode_past_the_receiver_limit_is_not_built(lab, caplog):
     runner = lab.runner(RecentFeed("a" * 64), max_decoded_bytes=500)
     with caplog.at_level(logging.ERROR):
-        assert runner.run_once() is None
+        assert runner.run_once() == []
     assert "decodes to" in caplog.text
     assert lab.delivered == []
+    # Flagged too, and still owed a first snapshot.
+    stream = metrics(lab)["streams"]["recent-feed.00"]
+    assert (stream["near_limit"], stream["open"]) == (True, False)
+    runner.config = dataclasses.replace(runner.config, max_decoded_bytes=1 << 20)
+    lab.clock.advance()
+    assert once(runner).manifest.kind is Kind.SNAPSHOT
+
+
+# Streams and shards ---------------------------------------------------------------------
+
+VALUES = [f"{n:02x}" * 32 for n in range(24)]
+
+
+def split(source, values, shards):
+    """Where each value belongs: stream name -> values."""
+    streams = {}
+    for value in values:
+        object_id = indicator_id(source, IndicatorType.SHA256, value)
+        streams.setdefault(stream_name(source, shard_of(object_id, shards)), set()).add(value)
+    return streams
+
+
+def high_side_streams(lab):
+    return {path.stem: lab.hashes.current(path.stem) for path in lab.hashes.streams.glob("*.txt")}
+
+
+def metrics(lab):
+    return json.loads((lab.config.state_dir / "metrics.json").read_text())
+
+
+def test_a_source_is_spread_over_its_shards(lab):
+    feed = RecentFeed(*VALUES)
+    runner = lab.runner(feed, shards=4)
+    sent = runner.run_once()
+    assert [t.manifest.stream for t in sent] == [f"recent-feed.{n:02d}" for n in range(4)]
+    assert all(t.manifest.kind is Kind.SNAPSHOT for t in sent)
+    assert high_side_streams(lab) == split("recent-feed", VALUES, 4)
+    assert lab.hashes.current() == set(VALUES)
+
+    new = "ff" * 32
+    feed.window.append(new)
+    lab.clock.advance()
+    [delta] = runner.run_once()
+    [(stream, _)] = split("recent-feed", [new], 4).items()
+    assert (delta.manifest.stream, delta.manifest.kind) == (stream, Kind.DELTA)
+    assert lab.hashes.current() == {*VALUES, new}
+
+
+def test_raising_shards_loses_no_value_and_leaves_no_ghost(lab, tmp_path):
+    path = tmp_path / "curated.jsonl"
+    write_list(path, *VALUES)
+    feed = JsonlSource(path, "curated")
+    lab.runner(feed, shards=4).run_once()
+    assert high_side_streams(lab) == split("curated", VALUES, 4)
+
+    lab.clock.advance()
+    runner = lab.runner(feed, shards=8)
+    sent = runner.run_once()
+    # New streams first, so a value reaches its new stream before it leaves the old one.
+    order = [4, 5, 6, 7, 0, 1, 2, 3]
+    assert [t.manifest.stream for t in sent] == [f"curated.{n:02d}" for n in order]
+    assert all(t.manifest.kind is Kind.SNAPSHOT for t in sent)
+    assert high_side_streams(lab) == split("curated", VALUES, 8)
+    assert lab.hashes.current() == set(VALUES)
+
+    # A value that moved to a new stream and then leaves the list is gone everywhere: the
+    # old stream's snapshot no longer carried it.
+    moved = next(
+        v for v in VALUES if split("curated", [v], 8).keys() != split("curated", [v], 4).keys()
+    )
+    write_list(path, *(v for v in VALUES if v != moved))
+    for _ in range(lab.config.expire_after_missing):
+        lab.clock.advance()
+        runner.run_once()
+    assert lab.hashes.current() == set(VALUES) - {moved}
+    assert all(moved not in values for values in high_side_streams(lab).values())
+
+
+def test_lowering_shards_closes_the_extra_streams(lab, tmp_path):
+    path = tmp_path / "curated.jsonl"
+    write_list(path, *VALUES)
+    feed = JsonlSource(path, "curated")
+    lab.runner(feed, shards=8).run_once()
+
+    lab.clock.advance()
+    runner = lab.runner(feed, shards=4)
+    sent = runner.run_once()
+    assert [t.manifest.stream for t in sent] == [f"curated.{n:02d}" for n in range(8)]
+    closing = sent[4:]
+    assert all(t.manifest.kind is Kind.SNAPSHOT for t in closing)
+    assert [t.manifest.payload.object_count for t in closing] == [0, 0, 0, 0]
+    assert high_side_streams(lab) == split("curated", VALUES, 4)
+    assert lab.hashes.current() == set(VALUES)
+
+    # Closed streams stay quiet, and their old numbering is not reused by mistake.
+    lab.clock.advance(timedelta(hours=7))
+    assert {t.manifest.stream for t in runner.run_once()} <= {f"curated.0{n}" for n in range(4)}
+    assert metrics(lab)["streams"]["curated.05"]["open"] is False
+
+
+def test_a_source_turned_off_is_closed(lab):
+    one, two = RecentFeed("a" * 64, "b" * 64), RecentFeed("b" * 64, "c" * 64)
+    one.name, two.name = "one", "two"
+    lab.runner(one, two).run_once()
+    assert lab.hashes.current() == {"a" * 64, "b" * 64, "c" * 64}
+    lab.clock.advance()
+    [closing] = lab.runner(two).run_once()
+    assert (closing.manifest.stream, closing.manifest.payload.object_count) == ("one.00", 0)
+    # "b" stays: the other source still reports it.
+    assert lab.hashes.current() == {"b" * 64, "c" * 64}
+
+
+def test_expiry_is_per_source_and_the_high_side_joins_them(lab, tmp_path):
+    path = tmp_path / "curated.jsonl"
+    write_list(path, "a" * 64, "b" * 64)
+    runner = lab.runner(JsonlSource(path, "curated"), RecentFeed("a" * 64))
+    runner.run_once()
+    write_list(path, "b" * 64)
+    for _ in range(lab.config.expire_after_missing):
+        lab.clock.advance()
+        runner.run_once()
+    assert lab.hashes.current("curated.00") == {"b" * 64}
+    assert lab.hashes.current("recent-feed.00") == {"a" * 64}
+    assert lab.hashes.current() == {"a" * 64, "b" * 64}
+
+
+def test_snapshots_of_different_streams_are_spread_over_the_interval(lab):
+    runner = lab.runner(RecentFeed(*VALUES), shards=4)
+    first = runner.run_once()
+    times = {t.manifest.stream: [lab.clock.now] for t in first}
+    for _ in range(4 * 24):  # a day of 15-minute cycles
+        lab.clock.advance()
+        for transfer in runner.run_once():
+            assert transfer.manifest.kind is Kind.SNAPSHOT
+            times[transfer.manifest.stream].append(lab.clock.now)
+    every = timedelta(seconds=lab.config.snapshot_every_seconds)
+    for stamps in times.values():
+        gaps = [later - earlier for earlier, later in itertools.pairwise(stamps)]
+        # The first one after the start waits for the stream's phase; then one per interval.
+        assert every / 2 <= gaps[0] <= every * 3 / 2
+        assert set(gaps[1:]) == {every}
+    later = [stamp for stamps in times.values() for stamp in stamps[1:]]
+    assert len(later) == len(set(later))  # no two streams in the same cycle
+
+
+def test_snapshot_near_the_decoded_limit_is_flagged(lab, caplog):
+    runner = lab.runner(RecentFeed("a" * 64))
+    runner.run_once()
+    size = metrics(lab)["streams"]["recent-feed.00"]["snapshot_bytes"]
+    assert metrics(lab)["near_limit"] == []
+
+    runner.config = dataclasses.replace(runner.config, max_decoded_bytes=int(size / 0.8))
+    lab.clock.advance(timedelta(hours=6))
+    with caplog.at_level(logging.WARNING):
+        [snapshot] = runner.run_once()
+    assert snapshot.manifest.kind is Kind.SNAPSHOT
+    assert "over 75 % of the" in caplog.text
+    assert "raise shards for recent-feed" in caplog.text
+    assert metrics(lab)["near_limit"] == ["recent-feed.00"]
+    assert metrics(lab)["streams"]["recent-feed.00"]["near_limit"] is True

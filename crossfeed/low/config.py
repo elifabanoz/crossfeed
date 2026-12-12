@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from crossfeed.errors import CrossfeedError
+from crossfeed.low.streams import MAX_SHARDS, SOURCE_NAME
 from crossfeed.stix.indicator import IndicatorType
 
 INDICATOR_TYPES = [str(kind) for kind in IndicatorType]
@@ -38,12 +39,12 @@ class SourceConfig:
     default_confidence: int | None
     recent_every_seconds: int
     full_every_seconds: int
+    shards: int = 1
     options: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class LowConfig:
-    stream: str
     producer: str
     key: Path
     state_dir: Path
@@ -73,6 +74,7 @@ SOURCE_KEYS = {
     "default_confidence": int,
     "recent_every_seconds": int,
     "full_every_seconds": int,
+    "shards": int,
 }
 
 
@@ -139,6 +141,7 @@ def source_config(
         check_range(f"{where}.default_confidence", confidence, 0, 100)
     for key in ("recent_every_seconds", "full_every_seconds"):
         check_range(f"{where}.{key}", values[key], 0)
+    check_range(f"{where}.shards", values["shards"], 1, MAX_SHARDS)
     if values["enabled"] and not (values["recent_every_seconds"] or values["full_every_seconds"]):
         raise ConfigError(f"{where} is enabled but neither recent nor full runs are scheduled")
     return SourceConfig(
@@ -148,6 +151,7 @@ def source_config(
         default_confidence=confidence,
         recent_every_seconds=values.pop("recent_every_seconds"),
         full_every_seconds=values.pop("full_every_seconds"),
+        shards=values.pop("shards"),
         options=values,
     )
 
@@ -170,7 +174,6 @@ def load_config(path: Path | None = None) -> LowConfig:
         top["low"],
         "low",
         {
-            "stream": str,
             "producer": str,
             "key": str,
             "state_dir": str,
@@ -219,16 +222,21 @@ def load_config(path: Path | None = None) -> LowConfig:
     for name, table in top["files"].items():
         if name in sources:
             raise ConfigError(f"files.{name} has the same name as a remote source")
+        if not SOURCE_NAME.match(name):
+            # The name becomes part of stream names and STIX ids.
+            raise ConfigError(
+                f"files.{name}: names are lowercase letters, digits, '-' and '_', "
+                "at most 60 characters"
+            )
         # A local file is a complete list maintained by hand, so it is read in full mode.
         table = (
-            {"enabled": True, "recent_every_seconds": 0, **table}
+            {"enabled": True, "recent_every_seconds": 0, "shards": 1, **table}
             if isinstance(table, dict)
             else table
         )
         sources[name] = source_config(f"files.{name}", name, "jsonl", table, {"path": str})
 
     return LowConfig(
-        stream=low["stream"],
         producer=low["producer"],
         key=Path(low["key"]),
         state_dir=Path(low["state_dir"]),

@@ -21,7 +21,11 @@ from crossfeed.stix.normalize import NAMESPACE
 
 
 class TransferTooLarge(CrossfeedError):
-    """The encoded payload exceeds the configured size limit."""
+    """The payload exceeds a configured size limit, encoded or decoded."""
+
+    def __init__(self, message: str, decoded_bytes: int) -> None:
+        super().__init__(message)
+        self.decoded_bytes = decoded_bytes
 
 
 @dataclass
@@ -70,6 +74,16 @@ class Packager:
         max_payload_bytes: int | None = None,
         max_decoded_bytes: int | None = None,
     ) -> Transfer:
+        return self.build_measured(objects, kind, max_payload_bytes, max_decoded_bytes)[0]
+
+    def build_measured(
+        self,
+        objects: Sequence[dict[str, Any]],
+        kind: Kind,
+        max_payload_bytes: int | None = None,
+        max_decoded_bytes: int | None = None,
+    ) -> tuple[Transfer, int]:
+        """Build a transfer and return it with the size its payload decodes to."""
         state = ProducerState.load(self.state_path)
         if kind is Kind.DELTA and state.sequence == 0:
             raise ValueError("the first transfer of an epoch must be a snapshot")
@@ -86,12 +100,12 @@ class Packager:
         # its own limit, and it cannot tell the producer.
         if max_decoded_bytes is not None and len(raw) > max_decoded_bytes:
             raise TransferTooLarge(
-                f"{kind} decodes to {len(raw)} bytes, limit is {max_decoded_bytes}"
+                f"{kind} decodes to {len(raw)} bytes, limit is {max_decoded_bytes}", len(raw)
             )
         payload = encode_canonical(raw, self.encoding)
         if max_payload_bytes is not None and len(payload) > max_payload_bytes:
             raise TransferTooLarge(
-                f"{kind} payload is {len(payload)} bytes, limit is {max_payload_bytes}"
+                f"{kind} payload is {len(payload)} bytes, limit is {max_payload_bytes}", len(raw)
             )
         manifest = Manifest(
             stream=self.stream,
@@ -111,4 +125,4 @@ class Packager:
         envelope = seal(manifest, self.private_key)
         state.sequence = sequence
         state.save(self.state_path)
-        return Transfer(manifest=manifest, envelope=envelope, payload=payload)
+        return Transfer(manifest=manifest, envelope=envelope, payload=payload), len(raw)

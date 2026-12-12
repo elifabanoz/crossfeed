@@ -5,6 +5,10 @@ is revoked, or when it carries a ``valid_until`` that is not later than its own 
 Expiry is decided by the producer and written into the object, so the receiver never needs a
 clock of its own. Revocation is reserved for a definite false positive and is final for that
 id; if the value comes back, it is issued under the next generation's id.
+
+Ids are per source (ADR 7): each source asserts its own indicator for a value, with its own
+confidence, labels and lifecycle, and travels on its own streams. A receiver that wants one
+answer per value joins them; the hash list does so by union.
 """
 
 import re
@@ -35,10 +39,12 @@ def stix_time(moment: datetime) -> str:
     )
 
 
-def indicator_id(kind: IndicatorType, value: str, generation: int = 0) -> str:
-    # Generation 0 keeps the plain name so that ids issued before generations existed and
-    # ids from other deployments still match.
-    name = f"{kind}:{value}" if generation == 0 else f"{kind}:{value}:{generation}"
+def indicator_id(source: str, kind: IndicatorType, value: str, generation: int = 0) -> str:
+    # Generation 0 has no suffix, so a value that was never revoked keeps the same id in
+    # every deployment that reads the same source.
+    name = f"{source}:{kind}:{value}"
+    if generation:
+        name += f":{generation}"
     return f"indicator--{uuid.uuid5(NAMESPACE, name)}"
 
 
@@ -75,13 +81,19 @@ def parse_stix_time(value: str) -> datetime:
 
 
 def to_stix(
-    indicator: Indicator, producer_id: str, observed: datetime, generation: int = 0
+    indicator: Indicator,
+    producer_id: str,
+    observed: datetime,
+    *,
+    source: str | None = None,
+    generation: int = 0,
 ) -> dict[str, Any]:
+    """``source`` names the id's source; the indicator's own source field by default."""
     created = stix_time(indicator.first_seen or observed)
     obj: dict[str, Any] = {
         "type": "indicator",
         "spec_version": "2.1",
-        "id": indicator_id(indicator.type, indicator.value, generation),
+        "id": indicator_id(source or indicator.source, indicator.type, indicator.value, generation),
         "created": created,
         "modified": stix_time(observed),
         "created_by_ref": identity_id(producer_id),

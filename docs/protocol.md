@@ -141,21 +141,53 @@ object alone, never from their own clock:
   object's own `modified`;
 - **active** otherwise.
 
-The producer ends an indicator in one of two ways ([ADR 6](adr/0006-expiry-and-revocation.md)):
+Each source issues its own indicator for a value, with the id
+`uuid5(namespace, "<source>:<type>:<value>")` ([ADR 7](adr/0007-streams-per-source-and-shard.md)).
+The producer ends a source's indicator in one of two ways
+([ADR 6](adr/0006-expiry-and-revocation.md)):
 
-- **Expiry** (the feed stopped listing it, or nobody reported it for longer than the age limit
-  of its type): a new version with `valid_until` equal to its `modified`. If the indicator
-  comes back, a later version without `valid_until` makes it active again under the same id.
+- **Expiry** (the source stopped listing it, or has not reported it for longer than the age
+  limit of its type): a new version with `valid_until` equal to its `modified`. If the
+  indicator comes back, a later version without `valid_until` makes it active again under the
+  same id.
 - **Revocation** (a definite false positive): a new version with `revoked: true`. STIX forbids
   later versions of a revoked object, so if the value comes back it is issued under a new id,
-  `uuid5(namespace, "<type>:<value>:<generation>")` with the generation counted from 1.
-  Generation 0 uses `"<type>:<value>"`.
+  `uuid5(namespace, "<source>:<type>:<value>:<generation>")` with the generation counted
+  from 1. Generation 0 has no suffix.
 
 One bundle may carry the same value twice: the passive last version of an old id and an
 active new generation. Receivers that keep a per-value view, such as the hash list, treat the
-value as active. A snapshot carries only active indicators and replaces the receiver's view.
+value as active. A snapshot carries only active indicators and replaces the receiver's view
+of its stream.
 
-## 9. Versioning
+## 9. Streams and sharding
+
+A producer spreads its indicators over several streams, one per source and shard
+([ADR 7](adr/0007-streams-per-source-and-shard.md)). This uses the stream field as it is; it
+is not a version change, and a receiver needs no knowledge of sources or shards to order and
+apply transfers.
+
+- **Name:** `<source>.<shard>`, the shard in decimal with at least two digits, for example
+  `urlhaus.03`. Source names are lowercase letters, digits, `-` and `_`.
+- **Shard of an indicator:** the first eight bytes of SHA-256 over its STIX id (UTF-8), read
+  as a big-endian unsigned integer, modulo the source's shard count. A new generation of a
+  value may therefore land on a different stream than the revoked one.
+- **Independence:** each stream has its own epoch and sequence (§7) and its own snapshots.
+  A snapshot replaces the state of its own stream only. A receiver that keeps one view per
+  value takes the union over all streams: a value is listed while any stream holds it as
+  active.
+- **Closing:** a stream that is no longer used is closed with a snapshot that carries no
+  objects (`object_count` 0). The receiver then holds nothing for it. A closed stream may be
+  opened again later by its next snapshot.
+- **Changing the shard count:** the producer opens the new streams with a snapshot, sends a
+  snapshot on every remaining stream of the source in the same cycle, and closes the streams
+  that are no longer used, in that order. Once all of them are applied, every value is held
+  by exactly the stream its id maps to.
+- **Snapshot timing:** each stream snapshots once per interval at a phase of its own; after
+  a snapshot off its phase, the next one comes after one half to one and a half intervals.
+  Receivers do not depend on this.
+
+## 10. Versioning
 
 Any change to the frame layout raises the frame version. Any change to the manifest or envelope
 that a version 1 receiver would misread raises the schema name (`crossfeed.manifest/2`).

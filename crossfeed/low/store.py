@@ -1,24 +1,29 @@
-"""Low side indicator store: current STIX objects, who reports them, and what was sent.
+"""Low side indicator store: current STIX objects per source, and what was sent on each stream.
+
+Each source has its own object for a value (ADR 7): its own id, body and lifecycle. Two
+feeds that report the same value never overwrite each other, and one feed dropping a value
+says nothing about the other; receivers join the sources.
 
 Change detection ignores ``modified``: the producer stamps every object it builds, so
 comparing whole objects would turn every collection run into a full delta. An object gets a
-new version, and is marked pending for the next delta, only when its content or its state
-changes.
+new version, and is marked pending for the next transfer on its stream, only when its
+content or its state changes.
 
 Each indicator is in one of three states (ADR 6):
 
 - active: in force.
 - expired: a version with ``valid_until`` equal to its ``modified`` was issued. That happens
-  when every full-mode source that reported it missed it in ``expire_after_missing``
-  consecutive full reads, or when nobody reported it for longer than the age limit of its
-  type. A recent read never expires anything. When the indicator is reported again, a new
-  version without ``valid_until`` makes it active again under the same id.
-- revoked: a source said it is a false positive. STIX does not allow a new version of a
-  revoked object, so the generation counter of the value moves on at once; if the value is
-  reported again later, it is issued under the id of that next generation.
+  when its source left it out of ``expire_after_missing`` consecutive full reads, or when
+  the source has not reported it for longer than the age limit of its type. A recent read
+  never expires anything. When the source reports it again, a new version without
+  ``valid_until`` makes it active again under the same id.
+- revoked: the source said it is a false positive. STIX does not allow a new version of a
+  revoked object, so the generation counter of the value moves on at once; if the source
+  reports the value again later, it is issued under the id of that next generation.
 
-Expired and revoked objects are pruned once a snapshot without them has been sent and
-``prune_inactive_after_days`` have passed since; the generation counter outlives them.
+Expired and revoked objects are pruned once a snapshot of their stream without them has been
+sent and ``prune_inactive_after_days`` have passed since; the generation counter outlives
+them.
 """
 
 import dataclasses
@@ -33,40 +38,37 @@ from typing import Any
 from crossfeed.contract.canonical import canonical_json
 from crossfeed.errors import CrossfeedError
 from crossfeed.low.sources.base import Mode
+from crossfeed.low.streams import Stream, shard_of
 from crossfeed.stix.indicator import MAX_LABELS, Indicator
 from crossfeed.stix.normalize import parse_stix_time, stix_time, to_stix
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS objects (
     id TEXT PRIMARY KEY,
+    source TEXT NOT NULL,
     key TEXT NOT NULL,
     type TEXT NOT NULL,
     generation INTEGER NOT NULL,
     body BLOB NOT NULL,
     content_sha256 TEXT NOT NULL,
-    owner TEXT NOT NULL,
     first_seen TEXT NOT NULL,
     last_seen TEXT NOT NULL,
+    missed INTEGER NOT NULL DEFAULT 0,
     state TEXT NOT NULL DEFAULT 'active',
     inactive_since TEXT,
     pending INTEGER NOT NULL DEFAULT 1,
-    UNIQUE (key, generation)
+    UNIQUE (source, key, generation)
 );
-CREATE INDEX IF NOT EXISTS objects_state ON objects (state, type, last_seen);
-CREATE INDEX IF NOT EXISTS objects_pending ON objects (pending) WHERE pending = 1;
+CREATE INDEX IF NOT EXISTS objects_source ON objects (source, state);
+CREATE INDEX IF NOT EXISTS objects_age ON objects (state, type, last_seen);
+CREATE INDEX IF NOT EXISTS objects_pending ON objects (source) WHERE pending = 1;
 CREATE TABLE IF NOT EXISTS generations (
-    key TEXT PRIMARY KEY,
-    generation INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS sightings (
     source TEXT NOT NULL,
     key TEXT NOT NULL,
-    last_seen TEXT NOT NULL,
-    missed INTEGER NOT NULL DEFAULT 0,
+    generation INTEGER NOT NULL,
     PRIMARY KEY (source, key)
 );
-CREATE INDEX IF NOT EXISTS sightings_key ON sightings (key);
 CREATE TABLE IF NOT EXISTS runs (
     source TEXT NOT NULL,
     mode TEXT NOT NULL,
@@ -77,6 +79,14 @@ CREATE TABLE IF NOT EXISTS attempts (
     source TEXT NOT NULL,
     mode TEXT NOT NULL,
     at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS streams (
+    name TEXT PRIMARY KEY,
+    source TEXT NOT NULL,
+    shard INTEGER NOT NULL,
+    shards INTEGER NOT NULL,
+    open INTEGER NOT NULL,
+    snapshot_bytes INTEGER
 );
 CREATE TABLE IF NOT EXISTS sent (
     stream TEXT NOT NULL,
@@ -89,7 +99,7 @@ CREATE TABLE IF NOT EXISTS sent (
     PRIMARY KEY (stream, epoch, sequence)
 );
 """
-# Enough history for the last snapshot of any sensible schedule; older rows are dropped.
+# Per stream: enough history for the last snapshot of any sensible schedule.
 KEEP_SENT_ROWS = 1000
 
 
@@ -106,6 +116,15 @@ class ApplyResult:
     expired: int = 0
     revoked: int = 0
     refused: int = 0
+
+
+@dataclasses.dataclass(frozen=True)
+class StreamRecord:
+    """What the store knows about a stream it has sent on."""
+
+    stream: Stream
+    open: bool
+    snapshot_bytes: int | None
 
 
 def merge_duplicates(indicators: Iterable[Indicator]) -> list[Indicator]:
@@ -187,6 +206,7 @@ class Store:
             self.db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         except sqlite3.Error as error:
             raise StoreError(f"cannot open store {path}: {error}") from None
+        self.db.create_function("shard", 2, shard_of, deterministic=True)
 
     def close(self) -> None:
         self.db.close()
@@ -218,7 +238,7 @@ class Store:
             for indicator in merge_duplicates(indicators):
                 key = f"{indicator.type}:{indicator.value}"
                 if indicator.revoked:
-                    self._revoke(key, now, result)
+                    self._revoke(source, key, now, result)
                     continue
                 count += self._upsert(source, key, indicator, producer_id, now, count, result)
                 db.execute("INSERT OR IGNORE INTO seen VALUES (?)", (key,))
@@ -231,82 +251,68 @@ class Store:
             )
         return result
 
-    def generation(self, key: str) -> int:
-        row = self.db.execute("SELECT generation FROM generations WHERE key = ?", (key,)).fetchone()
+    def generation(self, source: str, key: str) -> int:
+        row = self.db.execute(
+            "SELECT generation FROM generations WHERE source = ? AND key = ?", (source, key)
+        ).fetchone()
         return 0 if row is None else row[0]
 
-    def _current(self, key: str):
+    def _current(self, source: str, key: str, generation: int):
         return self.db.execute(
-            "SELECT id, body, content_sha256, owner, state FROM objects"
-            " WHERE key = ? AND generation = ?",
-            (key, self.generation(key)),
+            "SELECT id, body, content_sha256, state FROM objects"
+            " WHERE source = ? AND key = ? AND generation = ?",
+            (source, key, generation),
         ).fetchone()
 
     def _upsert(self, source, key, indicator, producer_id, now, count, result) -> int:
         db = self.db
         stamp = stix_time(now)
-        generation = self.generation(key)
-        obj = to_stix(indicator, producer_id, now, generation)
-        row = self._current(key)
+        generation = self.generation(source, key)
+        obj = to_stix(indicator, producer_id, now, source=source, generation=generation)
+        row = self._current(source, key, generation)
         if row is None:
             if count >= self.max_objects:
                 result.refused += 1
                 return 0
             db.execute(
-                "INSERT INTO objects (id, key, type, generation, body, content_sha256, owner,"
+                "INSERT INTO objects (id, source, key, type, generation, body, content_sha256,"
                 " first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     obj["id"],
+                    source,
                     key,
                     str(indicator.type),
                     generation,
                     canonical_json(obj),
                     content_digest(obj),
-                    source,
                     stamp,
                     stamp,
                 ),
             )
             result.added += 1
-        else:
-            object_id, body, old_digest, owner, state = row
-            previous = json.loads(body)
-            # STIX keeps created fixed across versions. Without a first_seen from the feed,
-            # valid_from would otherwise be "now" on every read and every read a change.
-            obj["created"] = previous["created"]
-            if indicator.first_seen is None:
-                obj["valid_from"] = previous["valid_from"]
-            digest = content_digest(obj)
-            # One object per value: when two feeds report it with different details, the
-            # body follows the source that reported it first while that source still does,
-            # instead of flipping between them on every run.
-            owner_reports = (
-                owner == source
-                or db.execute(
-                    "SELECT 1 FROM sightings WHERE source = ? AND key = ?", (owner, key)
-                ).fetchone()
+            return 1
+        object_id, body, old_digest, state = row
+        previous = json.loads(body)
+        # STIX keeps created fixed across versions. Without a first_seen from the feed,
+        # valid_from would otherwise be "now" on every read and every read a change.
+        obj["created"] = previous["created"]
+        if indicator.first_seen is None:
+            obj["valid_from"] = previous["valid_from"]
+        if state == "expired" or content_digest(obj) != old_digest:
+            obj["modified"] = next_version_time(previous, now)
+            db.execute(
+                "UPDATE objects SET body = ?, content_sha256 = ?, state = 'active',"
+                " inactive_since = NULL, pending = 1 WHERE id = ?",
+                (canonical_json(obj), content_digest(obj), object_id),
             )
-            changed = digest != old_digest and (owner == source or not owner_reports)
-            if state == "expired" or changed:
-                obj["modified"] = next_version_time(previous, now)
-                db.execute(
-                    "UPDATE objects SET body = ?, content_sha256 = ?, owner = ?,"
-                    " state = 'active', inactive_since = NULL, pending = 1 WHERE id = ?",
-                    (canonical_json(obj), content_digest(obj), source, object_id),
-                )
-                if state == "expired":
-                    result.reactivated += 1
-                else:
-                    result.updated += 1
+            if state == "expired":
+                result.reactivated += 1
             else:
-                result.unchanged += 1
-            db.execute("UPDATE objects SET last_seen = ? WHERE id = ?", (stamp, object_id))
-        db.execute(
-            "INSERT INTO sightings (source, key, last_seen, missed) VALUES (?, ?, ?, 0) "
-            "ON CONFLICT (source, key) DO UPDATE SET last_seen = excluded.last_seen, missed = 0",
-            (source, key, stamp),
-        )
-        return 1 if row is None else 0
+                result.updated += 1
+        else:
+            result.unchanged += 1
+        db.execute("UPDATE objects SET last_seen = ?, missed = 0 WHERE id = ?", (stamp, object_id))
+        return 0
 
     def _set_inactive(self, object_id: str, body: bytes, state: str, now: datetime) -> None:
         obj = json.loads(body)
@@ -321,46 +327,37 @@ class Store:
             (canonical_json(obj), content_digest(obj), state, stix_time(now), object_id),
         )
 
-    def _revoke(self, key: str, now: datetime, result: ApplyResult) -> None:
+    def _revoke(self, source: str, key: str, now: datetime, result: ApplyResult) -> None:
         """A definite false positive: final for this id, next generation for the value."""
-        db = self.db
-        row = self._current(key)
-        db.execute("DELETE FROM sightings WHERE key = ?", (key,))
+        generation = self.generation(source, key)
+        row = self._current(source, key, generation)
         if row is None:
             return
         self._set_inactive(row[0], row[1], "revoked", now)
-        db.execute(
-            "INSERT INTO generations VALUES (?, ?) "
-            "ON CONFLICT (key) DO UPDATE SET generation = excluded.generation",
-            (key, self.generation(key) + 1),
+        self.db.execute(
+            "INSERT INTO generations VALUES (?, ?, ?) "
+            "ON CONFLICT (source, key) DO UPDATE SET generation = excluded.generation",
+            (source, key, generation + 1),
         )
         result.revoked += 1
 
     def _count_misses(self, source, expire_after_missing, now, result) -> None:
         db = self.db
         db.execute(
-            "UPDATE sightings SET missed = missed + 1 "
-            "WHERE source = ? AND key NOT IN (SELECT key FROM seen)",
+            "UPDATE objects SET missed = missed + 1 "
+            "WHERE source = ? AND state = 'active' AND key NOT IN (SELECT key FROM seen)",
             (source,),
         )
-        limit = (source, expire_after_missing)
-        gone = [
-            row[0]
-            for row in db.execute(
-                "SELECT key FROM sightings WHERE source = ? AND missed >= ?", limit
-            )
-        ]
-        db.execute("DELETE FROM sightings WHERE source = ? AND missed >= ?", limit)
-        for key in gone:
-            if db.execute("SELECT 1 FROM sightings WHERE key = ?", (key,)).fetchone():
-                continue
-            row = self._current(key)
-            if row is not None and row[4] == "active":
-                self._set_inactive(row[0], row[1], "expired", now)
-                result.expired += 1
+        gone = db.execute(
+            "SELECT id, body FROM objects WHERE source = ? AND state = 'active' AND missed >= ?",
+            (source, expire_after_missing),
+        ).fetchall()
+        for object_id, body in gone:
+            self._set_inactive(object_id, body, "expired", now)
+        result.expired += len(gone)
 
     def expire_aged(self, now: datetime, max_age_days: dict[str, int]) -> int:
-        """Expire active indicators nobody reported for longer than their type's limit."""
+        """Expire active indicators their source has not reported for longer than the limit."""
         expired = 0
         with _Transaction(self.db):
             for kind, days in sorted(max_age_days.items()):
@@ -379,72 +376,130 @@ class Store:
 
     # Transfers --------------------------------------------------------------------------
 
-    def pending_objects(self) -> list[dict[str, Any]]:
-        rows = self.db.execute("SELECT body FROM objects WHERE pending = 1 ORDER BY id")
+    def snapshot_objects(self, stream: Stream) -> list[dict[str, Any]]:
+        """Every active object of the stream."""
+        rows = self.db.execute(
+            "SELECT body FROM objects WHERE source = ? AND state = 'active'"
+            " AND shard(id, ?) = ? ORDER BY id",
+            (stream.source, stream.shards, stream.shard),
+        )
         return [json.loads(row[0]) for row in rows]
 
-    def active_objects(self) -> list[dict[str, Any]]:
-        rows = self.db.execute("SELECT body FROM objects WHERE state = 'active' ORDER BY id")
+    def pending_objects(self, stream: Stream) -> list[dict[str, Any]]:
+        """Objects of the stream with a version the receiver has not been sent yet."""
+        rows = self.db.execute(
+            "SELECT body FROM objects WHERE source = ? AND pending = 1"
+            " AND shard(id, ?) = ? ORDER BY id",
+            (stream.source, stream.shards, stream.shard),
+        )
         return [json.loads(row[0]) for row in rows]
 
     def mark_sent(
         self,
-        stream: str,
+        stream: Stream,
         epoch: int,
         sequence: int,
         kind: str,
         created: str,
         object_ids: list[str],
+        *,
+        closing: bool = False,
+        decoded_bytes: int | None = None,
     ) -> None:
-        """Record a transfer and clear what it carried from the next delta.
+        """Record a transfer and clear what it carried from the stream's next delta.
 
-        A snapshot carries every active object and the receiver replaces its view with it,
-        which also settles expirations and revocations, so a snapshot clears everything.
+        A snapshot carries every active object of its stream and the receiver replaces its
+        view of the stream with it, which also settles expirations and revocations, so a
+        snapshot clears the whole stream. A closing snapshot is empty and clears nothing:
+        whatever was on the stream now belongs to another one, or to a source that is off.
         """
         digest = hashlib.sha256("\n".join(sorted(object_ids)).encode()).hexdigest()
         db = self.db
         with _Transaction(db):
             db.execute(
                 "INSERT INTO sent VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (stream, epoch, sequence, kind, created, len(object_ids), digest),
+                (stream.name, epoch, sequence, kind, created, len(object_ids), digest),
             )
             if kind == "snapshot":
-                db.execute("UPDATE objects SET pending = 0 WHERE pending = 1")
+                if not closing:
+                    db.execute(
+                        "UPDATE objects SET pending = 0"
+                        " WHERE pending = 1 AND source = ? AND shard(id, ?) = ?",
+                        (stream.source, stream.shards, stream.shard),
+                    )
+                db.execute(
+                    "INSERT INTO streams VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (name) DO UPDATE"
+                    " SET source = excluded.source, shard = excluded.shard,"
+                    " shards = excluded.shards, open = excluded.open,"
+                    " snapshot_bytes = excluded.snapshot_bytes",
+                    (
+                        stream.name,
+                        stream.source,
+                        stream.shard,
+                        stream.shards,
+                        int(not closing),
+                        decoded_bytes,
+                    ),
+                )
             else:
                 db.executemany(
                     "UPDATE objects SET pending = 0 WHERE id = ?", [(i,) for i in object_ids]
                 )
             db.execute(
-                "DELETE FROM sent WHERE rowid NOT IN"
-                " (SELECT rowid FROM sent ORDER BY epoch DESC, sequence DESC LIMIT ?)",
-                (KEEP_SENT_ROWS,),
+                "DELETE FROM sent WHERE stream = ? AND rowid NOT IN (SELECT rowid FROM sent"
+                " WHERE stream = ? ORDER BY epoch DESC, sequence DESC LIMIT ?)",
+                (stream.name, stream.name, KEEP_SENT_ROWS),
             )
 
-    def prune(self, now: datetime, after_days: int) -> int:
-        """Drop inactive objects once a snapshot without them is ``after_days`` old.
+    def record_snapshot_size(self, stream: Stream, decoded_bytes: int) -> None:
+        """Remember the size of a snapshot that could not be sent, for the metrics.
+
+        A stream that never sent a snapshot is recorded as closed, so it is still treated as
+        one that needs its first snapshot.
+        """
+        with _Transaction(self.db):
+            self.db.execute(
+                "INSERT INTO streams VALUES (?, ?, ?, ?, 0, ?)"
+                " ON CONFLICT (name) DO UPDATE SET snapshot_bytes = excluded.snapshot_bytes",
+                (stream.name, stream.source, stream.shard, stream.shards, decoded_bytes),
+            )
+
+    def streams(self) -> list[StreamRecord]:
+        rows = self.db.execute(
+            "SELECT source, shard, shards, open, snapshot_bytes FROM streams ORDER BY name"
+        )
+        return [
+            StreamRecord(Stream(source, shard, shards), bool(is_open), size)
+            for source, shard, shards, is_open, size in rows
+        ]
+
+    def prune(self, now: datetime, after_days: int, streams: Iterable[Stream]) -> int:
+        """Drop inactive objects once a snapshot of their stream without them is old enough.
 
         Only objects whose last version went out are considered. Generation counters stay,
         so a pruned revoked id is never issued again.
         """
-        snapshots = sorted(
-            datetime.fromisoformat(row[0])
-            for row in self.db.execute("SELECT created FROM sent WHERE kind = 'snapshot'")
-        )
         cutoff = now - timedelta(days=after_days)
         doomed = []
-        for object_id, key, state, since in self.db.execute(
-            "SELECT id, key, state, inactive_since FROM objects"
-            " WHERE state != 'active' AND pending = 0"
-        ):
-            inactive = parse_stix_time(since)
-            first = next((s for s in snapshots if s > inactive), None)
-            if first is not None and first <= cutoff:
-                doomed.append((object_id, key, state))
+        for stream in streams:
+            snapshots = sorted(
+                datetime.fromisoformat(row[0])
+                for row in self.db.execute(
+                    "SELECT created FROM sent WHERE stream = ? AND kind = 'snapshot'",
+                    (stream.name,),
+                )
+            )
+            for object_id, since in self.db.execute(
+                "SELECT id, inactive_since FROM objects WHERE source = ? AND state != 'active'"
+                " AND pending = 0 AND shard(id, ?) = ?",
+                (stream.source, stream.shards, stream.shard),
+            ):
+                inactive = parse_stix_time(since)
+                first = next((s for s in snapshots if s > inactive), None)
+                if first is not None and first <= cutoff:
+                    doomed.append((object_id,))
         with _Transaction(self.db):
-            for object_id, key, state in doomed:
-                self.db.execute("DELETE FROM objects WHERE id = ?", (object_id,))
-                if state == "expired":
-                    self.db.execute("DELETE FROM sightings WHERE key = ?", (key,))
+            self.db.executemany("DELETE FROM objects WHERE id = ?", doomed)
         return len(doomed)
 
     def last_snapshot(self, stream: str, epoch: int) -> datetime | None:

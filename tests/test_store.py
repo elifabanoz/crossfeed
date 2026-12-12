@@ -1,3 +1,4 @@
+import hashlib
 import itertools
 import sqlite3
 from datetime import UTC, datetime, timedelta
@@ -6,6 +7,7 @@ import pytest
 
 from crossfeed.low.sources.base import Mode
 from crossfeed.low.store import Store, StoreError
+from crossfeed.low.streams import Stream, shard_of
 from crossfeed.stix import Indicator, IndicatorType, is_passive
 from crossfeed.stix.normalize import indicator_id, parse_stix_time
 
@@ -13,6 +15,11 @@ T0 = datetime(2026, 12, 12, 9, 0, 0, tzinfo=UTC)
 K = 3
 SEQUENCE = itertools.count(1)
 AGES = {"ipv4": 30, "url": 90, "domain": 180, "md5": 0, "sha1": 0, "sha256": 0}
+FEED = Stream("feed", 0, 1)
+
+
+def sha_id(c, source="feed", generation=0):
+    return indicator_id(source, IndicatorType.SHA256, c * 64, generation)
 
 
 def sha(c, **extra):
@@ -29,23 +36,25 @@ def apply(store, indicators, mode=Mode.RECENT, source="feed", at=T0):
     return store.apply(source, mode, indicators, at, "test-producer", K)
 
 
-def active_values(store):
-    return sorted(obj["pattern"][-66:-2] for obj in store.active_objects())
+def active_values(store, source="feed"):
+    objects = store.snapshot_objects(Stream(source, 0, 1))
+    return sorted(obj["pattern"][-66:-2] for obj in objects)
 
 
-def snapshot(store, at):
-    store.mark_sent("ti", 1, next(SEQUENCE), "snapshot", at.strftime("%Y-%m-%dT%H:%M:%SZ"), [])
+def snapshot(store, at, stream=FEED):
+    created = at.strftime("%Y-%m-%dT%H:%M:%SZ")
+    store.mark_sent(stream, 1, next(SEQUENCE), "snapshot", created, [])
 
 
-def only_pending(store):
-    [obj] = store.pending_objects()
+def only_pending(store, stream=FEED):
+    [obj] = store.pending_objects(stream)
     return obj
 
 
 def test_new_indicators_are_added_and_pending(store):
     result = apply(store, [sha("a"), sha("b")])
     assert (result.added, result.updated, result.unchanged) == (2, 0, 0)
-    assert len(store.pending_objects()) == 2
+    assert len(store.pending_objects(FEED)) == 2
 
 
 def test_same_read_twice_changes_nothing(store):
@@ -53,12 +62,12 @@ def test_same_read_twice_changes_nothing(store):
     snapshot(store, T0)
     result = apply(store, [sha("a")], at=T0 + timedelta(hours=1))
     assert (result.added, result.updated, result.unchanged) == (0, 0, 1)
-    assert store.pending_objects() == []
+    assert store.pending_objects(FEED) == []
 
 
 def test_changed_content_creates_a_later_version(store):
     apply(store, [sha("a")])
-    [before] = store.active_objects()
+    [before] = store.snapshot_objects(FEED)
     # Same instant on purpose: the new version must still be strictly later.
     assert apply(store, [sha("a", labels=["new"])]).updated == 1
     after = only_pending(store)
@@ -75,7 +84,7 @@ def test_duplicate_rows_merge_the_same_way_in_any_order(store):
         sha("a", first_seen=early, malware_family="Alpha"),
     ]
     assert apply(store, rows).added == 1
-    [obj] = store.active_objects()
+    [obj] = store.snapshot_objects(FEED)
     assert (obj["confidence"], obj["labels"], obj["name"]) == (90, ["x", "y"], "Alpha")
     assert obj["created"].startswith("2026-12-01")
     for hour, order in enumerate([rows[::-1], rows[1:] + rows[:1]], start=1):
@@ -119,7 +128,7 @@ def test_reappearance_lifts_the_expiry_under_the_same_id(store):
     result = apply(store, [sha("a")], Mode.RECENT, at=T0 + timedelta(days=10))
     assert result.reactivated == 1
     back = only_pending(store)
-    assert back["id"] == indicator_id(IndicatorType.SHA256, "a" * 64)
+    assert back["id"] == sha_id("a")
     assert "valid_until" not in back
     assert not is_passive(back)
 
@@ -132,12 +141,18 @@ def test_a_reappearance_resets_the_miss_count(store):
     assert active_values(store) == ["a" * 64]
 
 
-def test_an_indicator_another_source_still_reports_does_not_expire(store):
+def test_expiry_is_per_source(store):
     apply(store, [sha("a")], Mode.FULL, source="full-feed")
     apply(store, [sha("a")], Mode.RECENT, source="recent-feed")
-    for day in range(1, K + 2):
-        assert apply(store, [], Mode.FULL, "full-feed", T0 + timedelta(days=day)).expired == 0
-    assert active_values(store) == ["a" * 64]
+    for day in range(1, K + 1):
+        apply(store, [], Mode.FULL, "full-feed", T0 + timedelta(days=day))
+    # The full-mode source ended its own indicator; the other source's one is untouched,
+    # and the receiver still lists the value through it.
+    assert active_values(store, "full-feed") == []
+    assert active_values(store, "recent-feed") == ["a" * 64]
+    [expired] = store.pending_objects(Stream("full-feed", 0, 1))
+    assert expired["id"] == sha_id("a", "full-feed") != sha_id("a", "recent-feed")
+    assert is_passive(expired)
 
 
 def test_full_reads_of_one_source_do_not_touch_another(store):
@@ -145,7 +160,8 @@ def test_full_reads_of_one_source_do_not_touch_another(store):
     apply(store, [sha("b")], Mode.FULL, source="two")
     for day in range(1, K + 1):
         apply(store, [sha("a")], Mode.FULL, "one", T0 + timedelta(days=day))
-    assert active_values(store) == ["a" * 64, "b" * 64]
+    assert active_values(store, "one") == ["a" * 64]
+    assert active_values(store, "two") == ["b" * 64]
 
 
 @pytest.mark.parametrize(
@@ -160,7 +176,7 @@ def test_ageing_follows_the_type(store, kind, value, days):
     apply(store, [Indicator.create(kind, value, source="feed")])
     assert store.expire_aged(T0 + timedelta(days=days - 1), AGES) == 0
     assert store.expire_aged(T0 + timedelta(days=days, seconds=1), AGES) == 1
-    assert store.active_objects() == []
+    assert store.snapshot_objects(FEED) == []
     # Seen again: active again, and the age counts from the new sighting.
     later = T0 + timedelta(days=days + 5)
     assert apply(store, [Indicator.create(kind, value, source="feed")], at=later).reactivated == 1
@@ -170,7 +186,7 @@ def test_ageing_follows_the_type(store, kind, value, days):
 def test_hashes_do_not_age(store):
     apply(store, [sha("a"), Indicator.create("md5", "b" * 32, source="feed")])
     assert store.expire_aged(T0 + timedelta(days=3650), AGES) == 0
-    assert len(store.active_objects()) == 2
+    assert len(store.snapshot_objects(FEED)) == 2
 
 
 # False positives ------------------------------------------------------------------------
@@ -183,8 +199,8 @@ def test_false_positive_revokes_and_moves_the_generation_on(store):
     assert result.revoked == 1
     revoked = only_pending(store)
     assert revoked["revoked"] is True
-    assert revoked["id"] == indicator_id(IndicatorType.SHA256, "a" * 64)
-    assert store.generation(f"sha256:{'a' * 64}") == 1
+    assert revoked["id"] == sha_id("a")
+    assert store.generation("feed", f"sha256:{'a' * 64}") == 1
     assert active_values(store) == []
 
 
@@ -195,13 +211,13 @@ def test_value_seen_again_after_a_false_positive_gets_a_new_id(store):
     result = apply(store, [sha("a")], at=T0 + timedelta(hours=2))
     assert result.added == 1
     reissued = only_pending(store)
-    assert reissued["id"] == indicator_id(IndicatorType.SHA256, "a" * 64, generation=1)
-    assert reissued["id"] != indicator_id(IndicatorType.SHA256, "a" * 64)
+    assert reissued["id"] == sha_id("a", generation=1)
+    assert reissued["id"] != sha_id("a")
     assert "revoked" not in reissued
     assert active_values(store) == ["a" * 64]
     # A second false positive moves it on again.
     apply(store, [sha("a", revoked=True)], at=T0 + timedelta(hours=3))
-    assert store.generation(f"sha256:{'a' * 64}") == 2
+    assert store.generation("feed", f"sha256:{'a' * 64}") == 2
 
 
 def test_repeated_false_positive_flags_change_nothing(store):
@@ -210,16 +226,28 @@ def test_repeated_false_positive_flags_change_nothing(store):
     snapshot(store, T0 + timedelta(hours=1))
     for hour in range(2, 5):
         assert apply(store, [sha("a", revoked=True)], at=T0 + timedelta(hours=hour)).revoked == 0
-    assert store.pending_objects() == []
+    assert store.pending_objects(FEED) == []
 
 
-def test_body_follows_the_first_source_while_it_still_reports(store):
+def test_a_false_positive_ends_only_the_reporting_source(store):
+    apply(store, [sha("a")], source="one")
+    apply(store, [sha("a")], source="two")
+    assert apply(store, [sha("a", revoked=True)], source="one").revoked == 1
+    assert active_values(store, "one") == []
+    assert active_values(store, "two") == ["a" * 64]
+    assert store.generation("two", f"sha256:{'a' * 64}") == 0
+
+
+def test_each_source_keeps_its_own_body(store):
     apply(store, [Indicator.create("sha256", "a" * 64, source="one", confidence=90)], source="one")
     other = Indicator.create("sha256", "a" * 64, source="two", confidence=10)
     for hour in range(1, 4):
-        assert apply(store, [other], source="two", at=T0 + timedelta(hours=hour)).updated == 0
-    [obj] = store.active_objects()
-    assert obj["confidence"] == 90
+        result = apply(store, [other], source="two", at=T0 + timedelta(hours=hour))
+        assert (result.added, result.updated) == (int(hour == 1), 0)
+    [one] = store.snapshot_objects(Stream("one", 0, 1))
+    [two] = store.snapshot_objects(Stream("two", 0, 1))
+    assert (one["confidence"], two["confidence"]) == (90, 10)
+    assert one["id"] != two["id"]
 
 
 # Pruning --------------------------------------------------------------------------------
@@ -237,19 +265,20 @@ def expire_a(store):
 def test_inactive_objects_are_pruned_n_days_after_the_first_snapshot_without_them(store):
     expired_at = expire_a(store)
     # Not before a snapshot has left it out.
-    assert store.prune(expired_at + timedelta(days=30), PRUNE_DAYS) == 0
+    assert store.prune(expired_at + timedelta(days=30), PRUNE_DAYS, [FEED]) == 0
     first = expired_at + timedelta(hours=6)
     snapshot(store, first)
-    assert store.prune(first + timedelta(days=PRUNE_DAYS) - timedelta(seconds=1), PRUNE_DAYS) == 0
-    assert store.prune(first + timedelta(days=PRUNE_DAYS), PRUNE_DAYS) == 1
+    almost = first + timedelta(days=PRUNE_DAYS) - timedelta(seconds=1)
+    assert store.prune(almost, PRUNE_DAYS, [FEED]) == 0
+    assert store.prune(first + timedelta(days=PRUNE_DAYS), PRUNE_DAYS, [FEED]) == 1
     assert store.counts() == {"active": 1, "expired": 0, "revoked": 0, "pending": 0}
 
 
 def test_snapshots_before_the_expiry_do_not_count(store):
     snapshot(store, T0 + timedelta(hours=1))
     expired_at = expire_a(store)
-    store.mark_sent("ti", 1, 99, "delta", "2026-12-20T00:00:00Z", [])
-    assert store.prune(expired_at + timedelta(days=60), PRUNE_DAYS) == 0
+    store.mark_sent(FEED, 1, 99, "delta", "2026-12-20T00:00:00Z", [])
+    assert store.prune(expired_at + timedelta(days=60), PRUNE_DAYS, [FEED]) == 0
 
 
 def test_unsent_inactive_versions_are_kept(store):
@@ -259,7 +288,7 @@ def test_unsent_inactive_versions_are_kept(store):
     apply(store, [], Mode.FULL, at=expired_at + timedelta(days=1))
     apply(store, [], Mode.FULL, at=expired_at + timedelta(days=2))
     apply(store, [], Mode.FULL, at=expired_at + timedelta(days=3))
-    assert store.prune(expired_at + timedelta(days=60), PRUNE_DAYS) == 1
+    assert store.prune(expired_at + timedelta(days=60), PRUNE_DAYS, [FEED]) == 1
     assert store.counts()["expired"] == 1
 
 
@@ -267,17 +296,17 @@ def test_pruned_revocation_keeps_the_generation(store):
     apply(store, [sha("a")])
     apply(store, [sha("a", revoked=True)], at=T0 + timedelta(hours=1))
     snapshot(store, T0 + timedelta(hours=2))
-    assert store.prune(T0 + timedelta(days=PRUNE_DAYS, hours=2), PRUNE_DAYS) == 1
+    assert store.prune(T0 + timedelta(days=PRUNE_DAYS, hours=2), PRUNE_DAYS, [FEED]) == 1
     apply(store, [sha("a")], at=T0 + timedelta(days=20))
-    [obj] = store.active_objects()
-    assert obj["id"] == indicator_id(IndicatorType.SHA256, "a" * 64, generation=1)
+    [obj] = store.snapshot_objects(FEED)
+    assert obj["id"] == sha_id("a", generation=1)
 
 
 def test_pruned_expiry_starts_over_cleanly(store):
     expired_at = expire_a(store)
     first = expired_at + timedelta(hours=6)
     snapshot(store, first)
-    store.prune(first + timedelta(days=PRUNE_DAYS), PRUNE_DAYS)
+    store.prune(first + timedelta(days=PRUNE_DAYS), PRUNE_DAYS, [FEED])
     result = apply(store, [sha("a")], Mode.FULL, at=first + timedelta(days=PRUNE_DAYS + 1))
     assert result.added == 1
     assert active_values(store) == ["a" * 64, "b" * 64]
@@ -300,10 +329,10 @@ def test_object_limit_refuses_new_objects(tmp_path):
 
 def test_delta_clears_only_what_it_carried(store):
     apply(store, [sha("a"), sha("b")])
-    first = store.pending_objects()[0]["id"]
-    store.mark_sent("ti", 1, 1, "delta", "2026-12-12T09:00:00Z", [first])
-    assert len(store.pending_objects()) == 1
-    assert store.pending_objects()[0]["id"] != first
+    first = store.pending_objects(FEED)[0]["id"]
+    store.mark_sent(FEED, 1, 1, "delta", "2026-12-12T09:00:00Z", [first])
+    assert len(store.pending_objects(FEED)) == 1
+    assert store.pending_objects(FEED)[0]["id"] != first
 
 
 def test_failed_apply_rolls_back(store):
@@ -329,12 +358,14 @@ def test_state_survives_reopening(tmp_path):
     path = tmp_path / "store.sqlite3"
     with Store(path, max_objects=10) as first:
         first.apply("feed", Mode.FULL, [sha("a")], T0, "test-producer", K)
-        first.mark_sent("ti", 1, 1, "snapshot", "2026-12-12T09:00:00Z", [])
+        first.mark_sent(FEED, 1, 1, "snapshot", "2026-12-12T09:00:00Z", [], decoded_bytes=9)
     with Store(path, max_objects=10) as second:
         assert second.last_run("feed", Mode.FULL) == T0
-        assert second.last_snapshot("ti", 1) == T0
-        assert second.latest_sent("ti") == (1, 1)
-        assert len(second.active_objects()) == 1
+        assert second.last_snapshot("feed.00", 1) == T0
+        assert second.latest_sent("feed.00") == (1, 1)
+        assert len(second.snapshot_objects(FEED)) == 1
+        [record] = second.streams()
+        assert (record.stream, record.open, record.snapshot_bytes) == (FEED, True, 9)
 
 
 def test_store_from_another_schema_is_refused(tmp_path):
@@ -343,3 +374,60 @@ def test_store_from_another_schema_is_refused(tmp_path):
         old.execute("CREATE TABLE objects (id TEXT)")
     with pytest.raises(StoreError, match="schema"):
         Store(path, max_objects=10)
+
+
+# Shards ---------------------------------------------------------------------------------
+
+
+def test_shard_is_the_first_eight_bytes_of_the_id_digest():
+    object_id = sha_id("a")
+    digest = hashlib.sha256(object_id.encode()).digest()
+    assert shard_of(object_id, 7) == int.from_bytes(digest[:8], "big") % 7
+    assert shard_of(object_id, 1) == 0
+
+
+def test_shards_split_a_source_without_overlap(store):
+    values = [f"{n:02x}" * 32 for n in range(40)]
+    apply(store, [Indicator.create("sha256", v, source="feed") for v in values])
+    apply(store, [sha("f")], source="other")
+    shards = [store.snapshot_objects(Stream("feed", n, 4)) for n in range(4)]
+    ids = [obj["id"] for shard in shards for obj in shard]
+    assert len(ids) == len(set(ids)) == 40
+    assert all(shard for shard in shards)
+    for n, shard in enumerate(shards):
+        assert all(shard_of(obj["id"], 4) == n for obj in shard)
+        assert store.pending_objects(Stream("feed", n, 4)) == shard
+
+
+def test_snapshot_clears_only_its_own_stream(store):
+    values = [f"{n:02x}" * 32 for n in range(20)]
+    apply(store, [Indicator.create("sha256", v, source="feed") for v in values])
+    apply(store, [sha("f")], source="other")
+    first, second = Stream("feed", 0, 2), Stream("feed", 1, 2)
+    remaining = len(store.pending_objects(second))
+    store.mark_sent(first, 1, 1, "snapshot", "2026-12-12T09:00:00Z", [])
+    assert store.pending_objects(first) == []
+    assert len(store.pending_objects(second)) == remaining > 0
+    assert len(store.pending_objects(Stream("other", 0, 1))) == 1
+
+
+def test_closing_snapshot_clears_nothing_and_closes_the_stream(store):
+    apply(store, [sha("a")])
+    store.mark_sent(Stream("feed", 3, 4), 1, 1, "snapshot", "2026-12-12T09:00:00Z", [])
+    store.mark_sent(
+        Stream("feed", 3, 4), 1, 2, "snapshot", "2026-12-12T09:15:00Z", [], closing=True
+    )
+    assert len(store.pending_objects(FEED)) == 1
+    [record] = store.streams()
+    assert (record.stream.name, record.open) == ("feed.03", False)
+
+
+def test_sent_history_is_trimmed_per_stream(store, monkeypatch):
+    monkeypatch.setattr("crossfeed.low.store.KEEP_SENT_ROWS", 3)
+    quiet = Stream("quiet", 0, 1)
+    store.mark_sent(quiet, 1, 1, "snapshot", "2026-12-12T09:00:00Z", [])
+    for sequence in range(1, 10):
+        store.mark_sent(FEED, 1, sequence, "delta", "2026-12-12T09:00:00Z", [])
+    assert store.latest_sent("quiet.00") == (1, 1)
+    count = store.db.execute("SELECT count(*) FROM sent WHERE stream = 'feed.00'").fetchone()
+    assert count[0] == 3

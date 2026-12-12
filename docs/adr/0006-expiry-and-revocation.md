@@ -1,6 +1,8 @@
 # 6. Expiry and revocation are different things
 
-Status: accepted. Replaces the revocation part of ADR 5.
+Status: accepted. Replaces the revocation part of ADR 5. Amended by ADR 7: an
+indicator belongs to one source, so "every full-mode source that reported it" is now
+that one source, and the id includes the source.
 
 ## Context
 

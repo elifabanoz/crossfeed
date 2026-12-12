@@ -27,8 +27,8 @@ A source is read in one of two modes:
 
 - **recent**: what the feed added lately. A recent read adds and updates indicators but never
   ends one: an indicator that drops out of the window may still be served by the feed.
-- **full**: everything the feed still serves. An indicator expires once it was missing from
-  `expire_after_missing` consecutive full reads of every full-mode source that reported it.
+- **full**: everything the feed still serves. An indicator expires once the source left it
+  out of `expire_after_missing` consecutive full reads.
 
 Each source declares the modes it supports, and the configuration schedules them with
 `recent_every_seconds` and `full_every_seconds` (0 turns a mode off). ThreatFox and URLhaus
@@ -43,14 +43,39 @@ allowance, so full reads run at most every six hours and at most four times per 
 a failed attempt counts too. The defaults read each export twice a day. Parsing an export
 needs about four times its unzipped size in memory (about 650 MB for URLhaus in late 2026).
 
+Each source keeps its own indicators: when two feeds report the same value, each has its
+own object with its own confidence, labels and lifecycle, and one feed dropping the value does
+not end the other's. The high side joins them ([ADR 7](adr/0007-streams-per-source-and-shard.md)).
+
 ## Expiry, revocation and pruning
 
 How an indicator ends is described in [ADR 6](adr/0006-expiry-and-revocation.md). Besides
-full reads, `[expire_after_days]` expires indicators that nobody reported for that many days,
-per type; 0 turns ageing off. By default addresses age after 30 days, URLs after 90 and
+full reads, `[expire_after_days]` expires indicators that their source has not reported for
+that many days, per type; 0 turns ageing off. By default addresses age after 30 days, URLs after 90 and
 domains after 180; hashes never age and end only through a full read or a false positive.
-Expired and revoked indicators stay in the store until the first snapshot without them is
-`prune_inactive_after_days` old.
+Expired and revoked indicators stay in the store until the first snapshot of their stream
+without them is `prune_inactive_after_days` old. A false positive (a `"revoked": true` row in
+a local file) ends only that source's indicator.
+
+## Streams and shards
+
+Each source sends on its own streams, `shards` of them, named `<source>.<shard>`
+(`urlhaus.03`); an indicator's shard follows from its STIX id
+([protocol.md](protocol.md#9-streams-and-sharding)). Each stream has its own numbering and
+its own snapshots, so the size of a snapshot is the size of one shard, not of everything. The
+packaged counts come from the December 2026 exports and keep a shard below 32 MiB decoded:
+
+| source        | shards | decoded, all shards | per shard |
+|---------------|-------:|--------------------:|----------:|
+| ThreatFox     | 4      | about 88 MiB        | 22 MiB    |
+| URLhaus       | 8      | about 155 MiB       | 20 MiB    |
+| MalwareBazaar | 1      | small, but grows    |           |
+
+Changing `shards` is safe at any time. The next cycle opens the new streams, sends a
+snapshot on every remaining stream of the source, and closes streams that are no longer used
+with an empty snapshot; a source that is turned off has its streams closed the same way.
+MalwareBazaar is read in recent mode only and hashes do not age, so its stream only grows:
+raise its count when the size warning below appears.
 
 ## Confidence
 
@@ -65,14 +90,21 @@ over, and blocking them costs more than blocking infrastructure an attacker set 
 ## Loop and limits
 
 `run-low` wakes every `cycle_seconds`, reads the sources that are due, and sends at most one
-transfer: a snapshot when the epoch has none yet or the last one is older than
-`snapshot_every_seconds`, otherwise a delta with what changed, or nothing. State lives in
-`state_dir`: `store.sqlite3` (indicators, sightings, sent transfers), `state.json` (stream
-position) and `outbox/` (the newest `outbox_keep` transfers).
+transfer per stream: a snapshot when the stream has none in its epoch yet or its turn in the
+snapshot interval has come, otherwise a delta with what changed, or nothing. Each stream
+snapshots once every `snapshot_every_seconds` at a phase of its own, so the snapshots of
+different streams fall into different cycles; after a forced snapshot (a new stream, a changed
+shard count) the next one comes after one half to one and a half intervals. State lives in
+`state_dir`: `store.sqlite3` (indicators, streams, sent transfers), `streams/<stream>.json`
+(each stream's position), `outbox/` (the newest `outbox_keep` transfers of each stream) and
+`metrics.json` (a status report rewritten every cycle).
 
 The store holds at most `max_objects` indicators; new ones beyond that are refused and
 logged. A transfer whose encoded payload exceeds `max_payload_bytes`, or whose bundle would
 decode to more than `max_decoded_bytes`, is not built, and no sequence number is spent on it.
 Keep `max_decoded_bytes` at or below the receiver's own decoding limit (256 MiB by default):
-the receiver drops a larger payload and has no way to say so. With both abuse.ch full exports
-enabled, a snapshot decoded to about 241 MiB in December 2026.
+the receiver drops a larger payload and has no way to say so. Both limits apply per transfer,
+so per stream. A transfer that decodes to more than 75 % of `max_decoded_bytes` is logged as
+a warning, and its stream is listed under `near_limit` in `metrics.json`; raise the source's
+`shards` before its snapshots stop fitting. A snapshot that cannot be built is reported the
+same way and retried every cycle.

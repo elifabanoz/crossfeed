@@ -1,10 +1,11 @@
+import uuid
 from datetime import UTC, datetime
 
 import pytest
 
 from crossfeed.errors import IndicatorError
-from crossfeed.stix import Indicator, sha256_from_pattern, to_stix
-from crossfeed.stix.normalize import pattern_for
+from crossfeed.stix import Indicator, IndicatorType, sha256_from_pattern, to_stix
+from crossfeed.stix.normalize import NAMESPACE, indicator_id, pattern_for
 
 OBSERVED = datetime(2026, 12, 12, 9, 0, 0, 123000, tzinfo=UTC)
 
@@ -41,10 +42,23 @@ def test_invalid_values_are_rejected(kind, raw):
         Indicator.create(kind, raw, source="t")
 
 
-def test_same_observable_from_two_sources_gets_one_id():
+def test_ids_are_per_source_and_ignore_how_the_value_was_written():
     first = to_stix(Indicator.create("sha256", "AA" * 32, source="feed-a"), "p", OBSERVED)
-    second = to_stix(Indicator.create("sha256", "aa" * 32, source="feed-b"), "p", OBSERVED)
-    assert first["id"] == second["id"]
+    again = to_stix(Indicator.create("sha256", "aa" * 32, source="feed-a"), "q", OBSERVED)
+    other = to_stix(Indicator.create("sha256", "aa" * 32, source="feed-b"), "p", OBSERVED)
+    assert first["id"] == again["id"] != other["id"]
+    row = Indicator.create("sha256", "aa" * 32, source="row")
+    named = to_stix(row, "p", OBSERVED, source="feed-a")
+    assert named["id"] == first["id"]
+    assert named["external_references"] == [{"source_name": "row"}]
+
+
+def test_generation_zero_has_no_suffix():
+    value = "aa" * 32
+    expected = uuid.uuid5(NAMESPACE, f"feed:sha256:{value}")
+    assert indicator_id("feed", IndicatorType.SHA256, value) == f"indicator--{expected}"
+    renewed = uuid.uuid5(NAMESPACE, f"feed:sha256:{value}:1")
+    assert indicator_id("feed", IndicatorType.SHA256, value, 1) == f"indicator--{renewed}"
 
 
 def test_pattern_quotes_are_escaped():

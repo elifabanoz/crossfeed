@@ -7,7 +7,7 @@ size caps, allowed hosts, refresh interval) lives in one place instead of in eve
 A source also declares which modes it can be read in. A recent read returns what was added
 lately and says nothing about what is gone, so it may only add or update indicators. A full
 read returns everything the feed still serves; only a full read can show that an indicator
-was withdrawn, so only sources with a full mode ever cause a revocation.
+was withdrawn, so only full reads ever expire one (ADR 6).
 """
 
 from collections.abc import Iterator

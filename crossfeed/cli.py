@@ -64,14 +64,9 @@ def cmd_run_low(args: argparse.Namespace) -> int:
     sources = [(s, build_source(s, config)) for s in config.sources.values() if s.enabled]
     if not sources:
         raise ConfigError("no source is enabled; enable one under [sources] or [files]")
-    packager = Packager(
-        config.stream,
-        config.producer,
-        load_private_key(config.key),
-        config.state_dir / "state.json",
-    )
+    key = load_private_key(config.key)
     with Store(config.state_dir / "store.sqlite3", config.max_objects) as store:
-        runner = LowRunner(config, sources, store, packager, udp_sender(config))
+        runner = LowRunner(config, sources, store, key, udp_sender(config))
         if args.once:
             runner.run_once()
             return 0

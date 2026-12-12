@@ -62,9 +62,11 @@ Sources are `threatfox` (IOCs first seen in the last day), `urlhaus` (URLs added
 three days) and `malwarebazaar` (the latest 100 samples). Rows without a confidence get a
 per-source default from the configuration file, see [docs/configuration.md](docs/configuration.md).
 
-`run-low` runs the whole low side in a loop: it reads the due sources into a SQLite store,
-sends a snapshot every six hours and a delta when something changed, and writes every transfer
-to `var/low/outbox/` as well. Sources, schedules and limits come from a TOML file:
+`run-low` runs the whole low side in a loop: it reads the due sources into a SQLite store and
+sends each source on its own streams, split into shards so that no snapshot grows too large
+([ADR 7](docs/adr/0007-streams-per-source-and-shard.md)). Each stream gets a snapshot every
+six hours and a delta when something changed, and every transfer is written to
+`var/low/outbox/` as well. Sources, schedules and limits come from a TOML file:
 
 ```bash
 crossfeed run-low --config low.toml          # add --once to run a single cycle
@@ -92,7 +94,8 @@ tests/         unit tests and a loopback end-to-end test
 Working: the contract, transport, ordering and the hash list output, feed sources for
 ThreatFox, URLhaus and MalwareBazaar (recent queries, plus full exports for ThreatFox and
 URLhaus), and a low-side loop with an indicator store, deltas, periodic snapshots, expiry and
-revocation ([ADR 6](docs/adr/0006-expiry-and-revocation.md)).
+revocation ([ADR 6](docs/adr/0006-expiry-and-revocation.md)), with one stream per source and
+shard ([ADR 7](docs/adr/0007-streams-per-source-and-shard.md)).
 
 Next:
 

@@ -31,6 +31,11 @@ def test_packaged_defaults_load():
     }
     assert (config.expire_after_missing, config.prune_inactive_after_days) == (3, 7)
     assert config.sources["threatfox"].full_every_seconds == 43200
+    assert {name: s.shards for name, s in config.sources.items()} == {
+        "threatfox": 4,
+        "urlhaus": 8,
+        "malwarebazaar": 1,
+    }
 
 
 def test_site_file_overrides_single_keys(tmp_path):
@@ -39,19 +44,21 @@ def test_site_file_overrides_single_keys(tmp_path):
             tmp_path,
             """
             [low]
-            stream = "lab"
+            producer = "lab"
             [sources.urlhaus]
+            shards = 2
             enabled = true
             default_confidence = 40
             """,
         )
     )
-    assert config.stream == "lab"
-    assert config.producer == "crossfeed-low"
+    assert config.producer == "lab"
+    assert config.cycle_seconds == 900
     urlhaus = config.sources["urlhaus"]
-    assert (urlhaus.enabled, urlhaus.default_confidence, urlhaus.options) == (
+    assert (urlhaus.enabled, urlhaus.default_confidence, urlhaus.shards, urlhaus.options) == (
         True,
         40,
+        2,
         {"limit": 1000},
     )
 
@@ -99,6 +106,11 @@ def test_threatfox_gets_the_compromised_cap(tmp_path):
         ("[files.curated]\nfull_every_seconds = 60\n", "missing key files.curated.path"),
         ("[files.urlhaus]\npath = 'x'\nfull_every_seconds = 60\n", "same name"),
         ("[low\n", "site.toml"),
+        ("[low]\nstream = 'ti'\n", "unknown key low.stream"),
+        ("[sources.urlhaus]\nshards = 0\n", "sources.urlhaus.shards must be 1 to 256"),
+        ("[sources.urlhaus]\nshards = 257\n", "sources.urlhaus.shards must be 1 to 256"),
+        ("[files.Big]\npath = 'x'\nfull_every_seconds = 60\n", "files.Big: names are"),
+        ("[files.'a.b']\npath = 'x'\nfull_every_seconds = 60\n", "names are lowercase"),
     ],
 )
 def test_invalid_settings_are_rejected(tmp_path, text, message):

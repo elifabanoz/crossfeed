@@ -163,9 +163,7 @@ def test_failed_full_read_in_the_loop_logs_no_key(lab, fake_https, caplog):  # n
         load_config().sources["threatfox"], enabled=True, recent_every_seconds=0
     )
     base = lab.runner()
-    runner = LowRunner(
-        base.config, [(settings, source)], base.store, base.packager, base.send, lab.clock
-    )
+    runner = LowRunner(base.config, [(settings, source)], base.store, lab.key, base.send, lab.clock)
     with caplog.at_level(logging.DEBUG):
         runner.run_once()
     assert "collect threatfox full failed: threatfox-api.abuse.ch: HTTP 429" in caplog.text

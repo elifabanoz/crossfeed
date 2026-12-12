@@ -1,10 +1,16 @@
-"""The low side loop: collect from due sources, store, package one transfer, send it.
+"""The low side loop: collect from due sources, store, then package and send per stream.
 
-One cycle sends at most one transfer. A snapshot goes out as the first transfer of an epoch
-and whenever the last one is older than the snapshot interval; otherwise a delta carries the
-objects that changed since the previous transfer, and nothing is sent when nothing changed.
+Every source is spread over ``shards`` streams (ADR 7), and each stream is numbered and
+snapshotted on its own. In one cycle a stream sends at most one transfer: a snapshot when it
+has none in its epoch yet, when it is new or its source's shard count changed, and once per
+snapshot interval at a phase of its own, so that the streams' snapshots do not all fall into
+the same cycle; otherwise a delta with the objects that changed, or nothing. A stream that is
+no longer configured, because its source was turned off or now has fewer shards, is closed
+with an empty snapshot. New streams go out first and closing ones last, so that a value
+moving between streams reaches its new stream before it leaves the old one.
+
 Each cycle also expires indicators past their age limit and, after sending, prunes inactive
-indicators that a snapshot has already left out for long enough.
+indicators that a snapshot of their stream has already left out for long enough.
 
 A source that fails is logged and skipped; the others still run and the cycle still sends.
 A failed recent read is retried in the next cycle. Full reads download large export files
@@ -14,23 +20,34 @@ success: never more often than the source's ``min_full_interval_seconds`` and at
 directory for diodes that carry files rather than datagrams.
 """
 
+import json
 import logging
+import math
 import threading
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
 from crossfeed.contract import Kind, Transfer
 from crossfeed.errors import CrossfeedError
 from crossfeed.low.config import ConfigError, LowConfig, SourceConfig
-from crossfeed.low.packager import Packager, ProducerState
+from crossfeed.low.packager import Packager, ProducerState, TransferTooLarge
 from crossfeed.low.sources.base import Mode, Source
-from crossfeed.low.store import Store, StoreError
+from crossfeed.low.store import Store, StoreError, StreamRecord
+from crossfeed.low.streams import Stream
+from crossfeed.statefile import write_atomic
 from crossfeed.stix import producer_identity
+from crossfeed.stix.normalize import stix_time
 
 log = logging.getLogger(__name__)
 
 Sender = Callable[[Transfer], None]
+
+# A snapshot that decodes to more than this share of max_decoded_bytes is reported, so the
+# source's shard count can be raised before its snapshots stop fitting at all.
+NEAR_LIMIT = 0.75
 
 
 def outbox_stem(transfer: Transfer) -> str:
@@ -43,8 +60,8 @@ def write_outbox(outbox: Path, transfer: Transfer, keep: int) -> None:
     stem = outbox_stem(transfer)
     (outbox / f"{stem}.envelope.json").write_bytes(transfer.envelope)
     (outbox / f"{stem}.payload").write_bytes(transfer.payload)
-    # Names sort by epoch and sequence; keep only the newest transfers.
-    for old in sorted(outbox.glob("*.envelope.json"))[:-keep]:
+    # Within a stream, names sort by epoch and sequence; keep its newest transfers.
+    for old in sorted(outbox.glob(f"{transfer.manifest.stream}-*.envelope.json"))[:-keep]:
         old.unlink()
         old.with_name(old.name.removesuffix(".envelope.json") + ".payload").unlink(missing_ok=True)
 
@@ -55,7 +72,7 @@ class LowRunner:
         config: LowConfig,
         sources: Sequence[tuple[SourceConfig, Source]],
         store: Store,
-        packager: Packager,
+        private_key: Ed25519PrivateKey,
         send: Sender,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
@@ -70,10 +87,22 @@ class LowRunner:
         self.config = config
         self.sources = list(sources)
         self.store = store
-        self.packager = packager
+        self.private_key = private_key
         self.send = send
         self.clock = clock
         self.outbox = config.state_dir / "outbox"
+
+    def streams(self) -> list[Stream]:
+        """The streams the configured sources send on."""
+        return sorted(
+            Stream(settings.name, shard, settings.shards)
+            for settings, _ in self.sources
+            for shard in range(settings.shards)
+        )
+
+    def packager(self, stream: str) -> Packager:
+        path = self.config.state_dir / "streams" / f"{stream}.json"
+        return Packager(stream, self.config.producer, self.private_key, path, clock=self.clock)
 
     def due(self, settings: SourceConfig, source: Source, mode: Mode, now: datetime) -> bool:
         if mode is Mode.RECENT:
@@ -138,74 +167,166 @@ class LowRunner:
                 # A full read covers everything a recent read right after it would return.
                 break
 
-    def package(self, now: datetime) -> Transfer | None:
+    def plan(self) -> list[tuple[Stream, bool]]:
+        """The streams to package this cycle, in sending order, each with a closing flag."""
+        wanted = self.streams()
+        known = {record.stream.name: record for record in self.store.streams()}
+        names = {stream.name for stream in wanted}
+        opening = [stream for stream in wanted if stream.name not in known]
+        staying = [stream for stream in wanted if stream.name in known]
+        closing = [
+            record.stream
+            for record in known.values()
+            if record.open and record.stream.name not in names
+        ]
+        return [(stream, False) for stream in opening + staying] + [
+            (stream, True) for stream in closing
+        ]
+
+    def snapshot_due(
+        self, stream: Stream, record: StreamRecord | None, state: ProducerState, now: datetime
+    ) -> bool:
+        if record is None or not record.open or record.stream.shards != stream.shards:
+            # New, reopened, or its source was resharded: its content is not what the
+            # receiver holds for it.
+            return True
+        last = self.store.last_snapshot(stream.name, state.epoch)
+        if state.sequence == 0 or last is None:
+            return True
+        # Each stream snapshots once per interval at a phase of its own, so the streams'
+        # snapshots spread over the interval instead of all landing in one cycle. After a
+        # snapshot off its phase (the first one, or one forced by a change), the stream waits
+        # half an interval and then for its next phase: at most one and a half intervals.
+        every = self.config.snapshot_every_seconds
+        wanted = self.streams()
+        phase = every * wanted.index(stream) / len(wanted) if stream in wanted else 0
+
+        settled = (last + timedelta(seconds=every / 2)).timestamp()
+        due = phase + math.ceil((settled - phase) / every) * every
+        return now.timestamp() >= due
+
+    def package(self, stream: Stream, now: datetime, closing: bool = False) -> Transfer | None:
         config = self.config
-        state = ProducerState.load(self.packager.state_path)
-        latest = self.store.latest_sent(config.stream)
+        packager = self.packager(stream.name)
+        state = ProducerState.load(packager.state_path)
+        latest = self.store.latest_sent(stream.name)
         if latest is not None and latest > (state.epoch, state.sequence):
             # The state file was lost or restored from an old copy; reusing its numbers
             # would hand out a sequence twice.
             raise StoreError(
-                f"producer state {state.epoch}/{state.sequence} is behind the last transfer "
-                f"{latest[0]}/{latest[1]}; raise the epoch in {self.packager.state_path}"
+                f"producer state {state.epoch}/{state.sequence} of {stream.name} is behind the "
+                f"last transfer {latest[0]}/{latest[1]}; raise the epoch in {packager.state_path}"
             )
-        last = self.store.last_snapshot(config.stream, state.epoch)
-        snapshot = (
-            state.sequence == 0
-            or last is None
-            or now - last >= timedelta(seconds=config.snapshot_every_seconds)
-        )
-        kind = Kind.SNAPSHOT if snapshot else Kind.DELTA
-        objects = self.store.active_objects() if snapshot else self.store.pending_objects()
-        if not objects and not snapshot:
-            log.info("no changes since the last transfer; nothing to send")
-            return None
-        identity = producer_identity(config.producer, now)
-        transfer = self.packager.build(
-            [identity, *objects], kind, config.max_payload_bytes, config.max_decoded_bytes
-        )
+        if closing:
+            kind, objects, bundle = Kind.SNAPSHOT, [], []
+        else:
+            records = {record.stream.name: record for record in self.store.streams()}
+            snapshot = self.snapshot_due(stream, records.get(stream.name), state, now)
+            kind = Kind.SNAPSHOT if snapshot else Kind.DELTA
+            objects = (
+                self.store.snapshot_objects(stream)
+                if snapshot
+                else self.store.pending_objects(stream)
+            )
+            if not objects and not snapshot:
+                return None
+            bundle = [producer_identity(config.producer, now), *objects]
+        try:
+            transfer, decoded = packager.build_measured(
+                bundle, kind, config.max_payload_bytes, config.max_decoded_bytes
+            )
+        except TransferTooLarge as error:
+            if kind is Kind.SNAPSHOT:
+                self.store.record_snapshot_size(stream, error.decoded_bytes)
+            raise
+        if decoded > NEAR_LIMIT * config.max_decoded_bytes:
+            log.warning(
+                "%s %s decodes to %d bytes, over %d %% of the %d byte limit; raise shards for %s",
+                stream.name,
+                kind,
+                decoded,
+                NEAR_LIMIT * 100,
+                config.max_decoded_bytes,
+                stream.source,
+            )
         manifest = transfer.manifest
         write_outbox(self.outbox, transfer, config.outbox_keep)
         self.store.mark_sent(
-            manifest.stream,
+            stream,
             manifest.epoch,
             manifest.sequence,
             str(kind),
             manifest.created,
             [obj["id"] for obj in objects],
+            closing=closing,
+            decoded_bytes=decoded,
         )
         log.info(
-            "transfer %s/%d/%d %s: %d objects, %d bytes",
+            "transfer %s/%d/%d %s%s: %d objects, %d bytes, %d decoded",
             manifest.stream,
             manifest.epoch,
             manifest.sequence,
             kind,
+            " (closing the stream)" if closing else "",
             len(objects),
             manifest.payload.size,
+            decoded,
         )
         return transfer
 
-    def run_once(self) -> Transfer | None:
+    def write_metrics(self, now: datetime) -> None:
+        """A small status file for monitoring; nothing reads it back."""
+        limit = NEAR_LIMIT * self.config.max_decoded_bytes
+        streams = {}
+        for record in self.store.streams():
+            name = record.stream.name
+            near = record.snapshot_bytes is not None and record.snapshot_bytes > limit
+            latest = self.store.latest_sent(name)
+            streams[name] = {
+                "open": record.open,
+                "shards": record.stream.shards,
+                "epoch": latest[0] if latest else None,
+                "sequence": latest[1] if latest else None,
+                "snapshot_bytes": record.snapshot_bytes,
+                "near_limit": near,
+            }
+        report = {
+            "updated": stix_time(now),
+            "objects": self.store.counts(),
+            "near_limit": sorted(n for n, s in streams.items() if s["near_limit"]),
+            "streams": streams,
+        }
+        text = json.dumps(report, indent=2, sort_keys=True) + "\n"
+        write_atomic(self.config.state_dir / "metrics.json", text.encode(), durable=False)
+
+    def run_once(self) -> list[Transfer]:
         now = self.clock()
         self.collect(now)
         aged = self.store.expire_aged(now, self.config.expire_after_days)
         if aged:
             log.info("%d indicators expired by age", aged)
-        try:
-            transfer = self.package(now)
-        except CrossfeedError as error:
-            log.error("packaging failed: %s", error)
-            return None
-        pruned = self.store.prune(now, self.config.prune_inactive_after_days)
-        if pruned:
-            log.info("%d inactive indicators pruned from the store", pruned)
-        if transfer is not None:
+        sent = []
+        for stream, closing in self.plan():
+            try:
+                transfer = self.package(stream, now, closing)
+            except CrossfeedError as error:
+                log.error("packaging %s failed: %s", stream.name, error)
+                continue
+            if transfer is None:
+                continue
+            sent.append(transfer)
             try:
                 self.send(transfer)
             except OSError as error:
                 # The transfer stays in the outbox; the next snapshot covers it anyway.
                 log.error("sending %s failed: %s", outbox_stem(transfer), error)
-        return transfer
+        if not sent:
+            log.info("no changes on any stream; nothing to send")
+        pruned = self.store.prune(now, self.config.prune_inactive_after_days, self.streams())
+        if pruned:
+            log.info("%d inactive indicators pruned from the store", pruned)
+        self.write_metrics(now)
+        return sent
 
     def run_forever(self, stop: threading.Event) -> None:
         log.info("low side running, cycle every %d seconds", self.config.cycle_seconds)

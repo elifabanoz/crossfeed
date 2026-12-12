@@ -1,8 +1,8 @@
 """Source-neutral indicator model with strict value normalization.
 
 Every feed parser produces these, and only these are turned into STIX. Normalizing here is
-what makes deduplication work: the same observable from two feeds maps to the same value,
-and therefore to the same deterministic STIX id.
+what makes deduplication work: the same observable written two ways maps to one value, so a
+feed reports it once and receivers can join what several feeds say about it.
 """
 
 import ipaddress
