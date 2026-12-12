@@ -78,7 +78,9 @@ Both are tiny JSON files replaced atomically. The rules that relate them are in
 
 - **SIEM / TIP on the high side:** a read-only TAXII 2.1 server over the archive (planned).
 - **File scanners on the high side:** `HashListSink` writes one SHA-256 per line, the format
-  EASS reads for its local hash reputation layer.
+  EASS reads for its local hash reputation layer. It keeps one set per stream next to the list
+  (`hashes.d/<stream>.txt`) and publishes their union, so a snapshot on one stream never
+  drops what another stream reported.
 - **Analysis tools on the low side:** anything that emits STIX 2.1 can become a source; an
   EASS exporter that turns scan results into indicators is planned.
 

@@ -44,17 +44,26 @@ class HashListSink:
     The format matches the local hash list EASS already reads, so a scanner on the protected
     network gets reputation data without any connection to the outside.
 
-    An indicator leaves the list when it is passive: revoked, or expired by a valid_until
-    that is not later than its own modified. The receiver's clock plays no part.
+    Each stream keeps its own set in ``<list>.d/<stream>.txt``, and the list is the union of
+    those sets. A snapshot replaces only its own stream's set, so one source or shard can be
+    refreshed, or closed with an empty snapshot, without touching what the others reported.
+
+    An indicator leaves its stream's set when it is passive: revoked, or expired by a
+    valid_until that is not later than its own modified. The receiver's clock plays no part.
     """
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        self.streams = path.with_suffix(".d")
 
-    def current(self) -> set[str]:
-        if not self.path.exists():
-            return set()
-        return {line.strip() for line in self.path.read_text("utf-8").splitlines() if line.strip()}
+    def stream_path(self, stream: str) -> Path:
+        # The stream name comes from a verified manifest and matches the schema's pattern,
+        # which allows no path separators.
+        return self.streams / f"{stream}.txt"
+
+    def current(self, stream: str | None = None) -> set[str]:
+        """The published list, or one stream's set."""
+        return read_hashes(self.path if stream is None else self.stream_path(stream))
 
     def apply(self, manifest: Manifest, bundle: dict[str, Any]) -> None:
         active, passive = set(), set()
@@ -68,8 +77,27 @@ class HashListSink:
                 (passive if is_passive(obj) else active).add(digest)
             except ValueError as error:
                 log.warning("indicator %s ignored: %s", str(obj.get("id"))[:64], error)
-        hashes = active if manifest.kind is Kind.SNAPSHOT else (self.current() | active)
+        stream = manifest.stream
+        hashes = active if manifest.kind is Kind.SNAPSHOT else self.current(stream) | active
         # One value can arrive twice in a bundle: the passive last version of an old id and
-        # an active new generation. The list holds values, so the active one wins.
+        # an active new generation. The set holds values, so the active one wins.
         hashes -= passive - active
-        write_atomic(self.path, "".join(f"{h}\n" for h in sorted(hashes)).encode("ascii"))
+        path = self.stream_path(stream)
+        if hashes:
+            write_hashes(path, hashes)
+        else:
+            path.unlink(missing_ok=True)
+        union: set[str] = set()
+        for part in sorted(self.streams.glob("*.txt")):
+            union |= read_hashes(part)
+        write_hashes(self.path, union)
+
+
+def read_hashes(path: Path) -> set[str]:
+    if not path.exists():
+        return set()
+    return {line.strip() for line in path.read_text("utf-8").splitlines() if line.strip()}
+
+
+def write_hashes(path: Path, hashes: set[str]) -> None:
+    write_atomic(path, "".join(f"{h}\n" for h in sorted(hashes)).encode("ascii"))
