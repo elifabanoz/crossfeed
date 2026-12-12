@@ -1,0 +1,40 @@
+# Threat model
+
+## Assets
+
+- Integrity of the indicator set on the high side: a forged "benign" verdict or a removed
+  indicator lets malware through; a forged malicious one causes false blocks.
+- Availability of the high side receiver and the tools that depend on it.
+- The producer signing key.
+
+## Trust boundaries
+
+1. Internet feeds → low side collector
+2. Low side → diode → high side receiver (the main boundary)
+3. High side receiver → consumers (TAXII clients, scanners)
+
+## Adversaries and mitigations
+
+| adversary / event                                   | mitigation                                                                                      |
+|-----------------------------------------------------|-------------------------------------------------------------------------------------------------|
+| Host on the low network injects datagrams           | Ed25519 signature over the manifest; payload bound by SHA-256; trust store only on high side   |
+| Injected frames poison reassembly of a real transfer | transfer id = hash of envelope; geometry must match; failed verification resets the transfer  |
+| Replay of an old, validly signed transfer           | per-stream `(epoch, sequence)`; older or equal positions are not applied                       |
+| Forced rollback to an old epoch                     | epochs only move forward; a lower epoch is stale                                               |
+| Memory or disk exhaustion on the high side          | caps on transfers in flight, transfer size, partial lifetime, pending deltas, decoded size     |
+| Compression bomb                                    | gzip decoded in chunks against a hard limit                                                     |
+| Malformed JSON or STIX causing parser issues        | schema validation of envelope and manifest; payload parsed only after its digest matched       |
+| Packet loss and reordering                          | parity, rounds, snapshots, gap buffering                                                        |
+| Compromised feed publishes bad data                 | not solved by transport; source allow list, per-source confidence, revocation in deltas        |
+| Stolen producer key                                 | key stays on the low side with file mode 0600; rotation by installing a new public key and removing the old one on the high side |
+
+## Residual risks
+
+- **The low side is a single point of trust.** Whoever controls it and its key controls what
+  the high side believes. Two-person signing (two keys, both required) is a possible extension.
+- **No confidentiality.** Transfers are signed, not encrypted. Indicators are usually not
+  secret; if they are, add payload encryption with a key provisioned on the high side.
+- **Silent starvation.** An attacker on the low network can drop or flood traffic so that
+  nothing new arrives. The high side should alert when no transfer was applied for longer than
+  the snapshot interval.
+- **Timestamps are informational.** The high side does not trust `created` for any decision.

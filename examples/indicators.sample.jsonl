@@ -1,0 +1,7 @@
+# Sample indicators for local testing. Domains use reserved test TLDs, IPs use TEST-NET ranges.
+{"type": "sha256", "value": "275A021BBFB6489E54D471899F7DB9D1663FC695EC2FE2A2C4538AABF651FD0F", "malware_family": "EICAR-Test-File", "confidence": 100, "labels": ["test"]}
+{"type": "md5", "value": "44d88612fea8a8f36de82e1278abb02f", "malware_family": "EICAR-Test-File", "labels": ["test"]}
+{"type": "domain", "value": "Update-Check.Example.TEST.", "first_seen": "2026-12-01T08:30:00Z", "labels": ["c2"]}
+{"type": "url", "value": "HTTP://Login.Example.test/verify?id=1'2", "labels": ["phishing"], "confidence": 70}
+{"type": "ipv4", "value": "192.0.2.15", "labels": ["scanner"]}
+{"type": "ipv4", "value": "999.1.1.1"}

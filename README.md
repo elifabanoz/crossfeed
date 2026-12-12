@@ -1,0 +1,87 @@
+# crossfeed
+
+crossfeed carries threat intelligence across a data diode into networks that have no return
+path to the internet.
+
+Normal TI sharing uses TAXII, which works by request and response. A protected network behind a
+unidirectional gateway can't send requests, so its SIEM, sandbox and scanners keep working with
+indicators that get older every day. crossfeed splits the job into two halves that never talk
+back to each other:
+
+- **Low side (connected):** collects feeds, normalizes them to STIX 2.1, packages them as
+  numbered and signed transfers, and pushes them through the diode over UDP.
+- **High side (protected):** reassembles the transfers, checks signature and digest, applies
+  them in order, and serves the result locally: as an archive for a TAXII 2.1 server, and as
+  a plain SHA-256 list for file scanners.
+
+```
+ feeds ──► collect ──► normalize ──► package+sign ──► UDP ══[diode]══► reassemble ──► verify
+                       (STIX 2.1)    (manifest/1)     parity, rounds   bounded       signature
+                                                                                     digest
+                                                                                     order
+                                                                                        │
+                                                   TAXII 2.1 (planned) ◄── archive ◄────┤
+                                                   scanners           ◄── hash list ◄───┘
+```
+
+## Design in one paragraph
+
+The contract between the two sides is a signed manifest plus a STIX bundle (see
+[docs/protocol.md](docs/protocol.md)). The manifest carries the stream position (epoch and
+sequence) and the payload's SHA-256, and the producer signs it with Ed25519. The high side
+trusts only keys that were installed on it out of band. Because there are no acknowledgements,
+each transfer is self-describing at the frame level, protected by XOR parity per block group,
+and sent in several rounds. The receiver applies snapshots and contiguous deltas, holds deltas
+that arrive early, and ignores replays. Background is in [docs/architecture.md](docs/architecture.md),
+[docs/threat-model.md](docs/threat-model.md) and the decision records in [docs/adr](docs/adr).
+
+## Quick start
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e '.[dev]'
+
+crossfeed keygen --out keys --name low
+crossfeed pack --input examples/indicators.sample.jsonl --key keys/low.key
+crossfeed inspect --trust keys var/low/outbox/*.envelope.json var/low/outbox/*.payload
+
+# two terminals
+crossfeed receive --trust keys --hash-list var/high/hashes.txt --bind 127.0.0.1
+crossfeed send --host 127.0.0.1 var/low/outbox/*.envelope.json var/low/outbox/*.payload
+```
+
+To simulate the diode with containers (the high side has no outbound route at all), see
+[deploy/README.md](deploy/README.md).
+
+## Layout
+
+```
+crossfeed/
+  contract/    manifest and envelope schemas, canonical JSON, signing, ordering rules
+  stix/        indicator model, value normalization, STIX 2.1 mapping
+  transport/   frame format, XOR parity, chunking, bounded reassembly, UDP
+  low/         packager and feed sources
+  high/        intake (verify, order, apply) and sinks
+docs/          architecture, wire protocol, threat model, decision records
+deploy/        container setup that simulates a one-way link
+tests/         unit tests and a loopback end-to-end test
+```
+
+## Status
+
+Working: the contract, transport, ordering and the hash list output, with an end-to-end path
+from a local JSONL file to the high side.
+
+Next:
+
+1. Feed sources for abuse.ch (ThreatFox, URLhaus, MalwareBazaar) with recorded fixtures
+2. Low-side indicator store that computes deltas and schedules periodic snapshots
+3. Read-only TAXII 2.1 server on the high side, backed by the archive
+4. Pending deltas spooled to disk instead of memory
+5. Metrics (frames, recoveries, gaps, rejected transfers) for both sides
+
+## Development
+
+```bash
+ruff check . && ruff format --check . && python -m pytest -q
+```

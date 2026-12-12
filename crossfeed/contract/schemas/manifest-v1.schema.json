@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crossfeed.dev/schemas/manifest-v1.schema.json",
+  "title": "crossfeed transfer manifest",
+  "description": "Describes one transfer: its position in a stream and the payload it carries. The canonical form of this object is what the producer signs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "stream",
+    "epoch",
+    "sequence",
+    "kind",
+    "created",
+    "producer",
+    "payload"
+  ],
+  "properties": {
+    "schema": {
+      "const": "crossfeed.manifest/1"
+    },
+    "stream": {
+      "description": "Logical channel. Ordering and replay checks are per stream.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "epoch": {
+      "description": "Producer generation. Raised when the producer's sequence state is reset; a new epoch can only be entered through a snapshot.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "sequence": {
+      "description": "Position inside the epoch. Contiguous, starting at 1. A delta with sequence n applies on top of state n-1.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "kind": {
+      "description": "snapshot replaces the receiver's state for the stream; delta is applied on top of it.",
+      "enum": ["snapshot", "delta"]
+    },
+    "created": {
+      "description": "UTC creation time, second precision.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 32
+        }
+      }
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["media_type", "encoding", "size", "sha256", "object_count"],
+      "properties": {
+        "media_type": {
+          "const": "application/stix+json;version=2.1"
+        },
+        "encoding": {
+          "description": "Encoding applied to the canonical STIX bundle before transfer.",
+          "enum": ["identity", "gzip"]
+        },
+        "size": {
+          "description": "Length in bytes of the encoded payload as transferred.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864
+        },
+        "sha256": {
+          "description": "SHA-256 of the encoded payload as transferred, lowercase hex.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "object_count": {
+          "description": "Number of entries in the bundle's objects array.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000000
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,155 @@
+import argparse
+import json
+import logging
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+from crossfeed.contract import Kind, TrustStore, decode_payload, open_envelope
+from crossfeed.contract.keys import generate_key, key_id, load_private_key, write_keypair
+from crossfeed.errors import CrossfeedError
+from crossfeed.high.intake import Intake
+from crossfeed.high.sinks import ArchiveSink, HashListSink
+from crossfeed.low.packager import Packager
+from crossfeed.low.sources import JsonlSource
+from crossfeed.stix import producer_identity, to_stix
+from crossfeed.transport import ChunkingOptions, Reassembler, chunk_transfer
+from crossfeed.transport.udp import SendOptions, receive_forever, send_frames
+
+log = logging.getLogger("crossfeed")
+
+
+def cmd_keygen(args: argparse.Namespace) -> int:
+    key = generate_key()
+    private_path, public_path = write_keypair(key, args.out, args.name)
+    print(f"key id   {key_id(key.public_key())}")
+    print(f"private  {private_path}  (stays on the low side)")
+    print(f"public   {public_path}  (copy to the high side trust directory)")
+    return 0
+
+
+def cmd_pack(args: argparse.Namespace) -> int:
+    source = JsonlSource(args.input)
+    observed = datetime.now(UTC)
+    objects = [producer_identity(args.producer, observed)]
+    seen = set()
+    for indicator in source.parse(source.fetch()):
+        obj = to_stix(indicator, args.producer, observed)
+        if obj["id"] not in seen:
+            seen.add(obj["id"])
+            objects.append(obj)
+    packager = Packager(args.stream, args.producer, load_private_key(args.key), args.state)
+    transfer = packager.build(objects, Kind(args.kind))
+    manifest = transfer.manifest
+    stem = f"{manifest.stream}-{manifest.epoch:06d}-{manifest.sequence:012d}"
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / f"{stem}.envelope.json").write_bytes(transfer.envelope)
+    (args.out / f"{stem}.payload").write_bytes(transfer.payload)
+    print(
+        f"{stem}: {manifest.kind}, {manifest.payload.object_count} objects, "
+        f"{manifest.payload.size} bytes, {source.skipped} rows skipped"
+    )
+    return 0
+
+
+def cmd_inspect(args: argparse.Namespace) -> int:
+    manifest = open_envelope(args.envelope.read_bytes(), TrustStore.from_directory(args.trust))
+    bundle = decode_payload(manifest, args.payload.read_bytes())
+    summary = manifest.to_dict() | {"verified": True, "bundle_id": bundle["id"]}
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
+def cmd_send(args: argparse.Namespace) -> int:
+    options = ChunkingOptions(block_size=args.block_size, group_size=args.group_size)
+    frames = chunk_transfer(args.envelope.read_bytes(), args.payload.read_bytes(), options)
+    sent = send_frames(
+        frames,
+        SendOptions(args.host, args.port, rounds=args.rounds, bytes_per_second=args.rate),
+    )
+    print(f"sent {sent} frames ({len(frames)} per round, {args.rounds} rounds)")
+    return 0
+
+
+def cmd_receive(args: argparse.Namespace) -> int:
+    sinks = [ArchiveSink(args.archive)]
+    if args.hash_list:
+        sinks.append(HashListSink(args.hash_list))
+    intake = Intake(TrustStore.from_directory(args.trust), args.state, sinks)
+    reassembler = Reassembler()
+
+    def on_transfer(assembled) -> None:
+        outcome = intake.handle(assembled)
+        if outcome.rejected:
+            reassembler.forget_completed(assembled.transfer_id)
+
+    try:
+        receive_forever(args.bind, args.port, reassembler, on_transfer)
+    except KeyboardInterrupt:
+        log.info("stopped; %s", reassembler.stats)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="crossfeed")
+    parser.add_argument("-v", "--verbose", action="store_true")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    keygen = commands.add_parser("keygen", help="create a producer signing key pair")
+    keygen.add_argument("--out", type=Path, default=Path("keys"))
+    keygen.add_argument("--name", default="producer")
+    keygen.set_defaults(handler=cmd_keygen)
+
+    pack = commands.add_parser("pack", help="build a signed transfer from a JSONL file")
+    pack.add_argument("--input", type=Path, required=True)
+    pack.add_argument("--key", type=Path, required=True)
+    pack.add_argument("--state", type=Path, default=Path("var/low/state.json"))
+    pack.add_argument("--stream", default="ti")
+    pack.add_argument("--producer", default="crossfeed-low")
+    pack.add_argument("--kind", choices=[k.value for k in Kind], default="snapshot")
+    pack.add_argument("--out", type=Path, default=Path("var/low/outbox"))
+    pack.set_defaults(handler=cmd_pack)
+
+    inspect = commands.add_parser("inspect", help="verify a transfer and print its manifest")
+    inspect.add_argument("--trust", type=Path, required=True)
+    inspect.add_argument("envelope", type=Path)
+    inspect.add_argument("payload", type=Path)
+    inspect.set_defaults(handler=cmd_inspect)
+
+    send = commands.add_parser("send", help="send a transfer over UDP")
+    send.add_argument("--host", required=True)
+    send.add_argument("--port", type=int, default=9500)
+    send.add_argument("--rounds", type=int, default=3)
+    send.add_argument("--rate", type=int, default=10 * 1024 * 1024, help="bytes per second")
+    send.add_argument("--block-size", type=int, default=1400)
+    send.add_argument("--group-size", type=int, default=8)
+    send.add_argument("envelope", type=Path)
+    send.add_argument("payload", type=Path)
+    send.set_defaults(handler=cmd_send)
+
+    receive = commands.add_parser("receive", help="receive, verify and apply transfers")
+    receive.add_argument("--bind", default="0.0.0.0")  # noqa: S104 - receiver must listen on the diode interface
+    receive.add_argument("--port", type=int, default=9500)
+    receive.add_argument("--trust", type=Path, required=True)
+    receive.add_argument("--state", type=Path, default=Path("var/high/state.json"))
+    receive.add_argument("--archive", type=Path, default=Path("var/high/archive"))
+    receive.add_argument("--hash-list", type=Path)
+    receive.set_defaults(handler=cmd_receive)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    try:
+        return args.handler(args)
+    except (CrossfeedError, OSError, ValueError) as error:
+        print(f"crossfeed: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

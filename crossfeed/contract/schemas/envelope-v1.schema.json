@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crossfeed.dev/schemas/envelope-v1.schema.json",
+  "title": "crossfeed signed envelope",
+  "description": "A manifest together with the producer's detached signature over its canonical form.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "manifest", "signature"],
+  "properties": {
+    "schema": {
+      "const": "crossfeed.envelope/1"
+    },
+    "manifest": {
+      "description": "Validated separately against manifest-v1.schema.json after the signature is checked.",
+      "type": "object"
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["alg", "key_id", "value"],
+      "properties": {
+        "alg": {
+          "const": "ed25519"
+        },
+        "key_id": {
+          "description": "First 16 bytes of SHA-256 over the raw 32-byte public key, lowercase hex.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "value": {
+          "description": "Base64 (RFC 4648, padded) of the 64-byte signature.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{86}==$"
+        }
+      }
+    }
+  }
+}

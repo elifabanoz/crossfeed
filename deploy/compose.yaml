@@ -1,0 +1,42 @@
+# Simulated data diode: two containers on an internal network. The high side drops all
+# outbound traffic with iptables, so it cannot answer even if it wanted to.
+name: crossfeed-lab
+
+services:
+  low:
+    build: ..
+    entrypoint: ["sleep", "infinity"]
+    volumes:
+      - ./keys:/app/keys:ro
+      - ../examples:/app/examples:ro
+      - low-var:/app/var
+    networks:
+      diode:
+        ipv4_address: 172.30.0.2
+
+  high:
+    build: ..
+    user: root
+    cap_add: [NET_ADMIN]
+    entrypoint: ["high-entrypoint"]
+    command:
+      - receive
+      - --trust=/app/trust
+      - --hash-list=/app/var/high/hashes.txt
+    volumes:
+      - ./trust:/app/trust:ro
+      - high-var:/app/var
+    networks:
+      diode:
+        ipv4_address: 172.30.0.10
+
+networks:
+  diode:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  low-var:
+  high-var:

@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "crossfeed"
+version = "0.1.0"
+description = "One-way threat intelligence distribution across data diodes"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "cryptography>=42",
+    "jsonschema>=4.21,<5",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.8,<1"]
+
+[project.scripts]
+crossfeed = "crossfeed.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["crossfeed*"]
+
+[tool.setuptools.package-data]
+"crossfeed.contract" = ["schemas/*.json"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

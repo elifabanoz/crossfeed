@@ -1,0 +1,90 @@
+# Architecture
+
+## Problem
+
+Networks behind a data diode (defense, energy, industrial control, banking back offices)
+are cut off from the outside on purpose. Their security tools still need fresh indicators.
+Moving them by USB stick is slow and manual and is itself an attack path. TAXII, the usual way
+to share threat intelligence, assumes that the client can make requests, which a protected
+network behind a diode cannot do.
+
+## Constraints that shape everything
+
+1. **No return path.** The low side never learns whether anything arrived. No ACK, no NACK,
+   no retransmission request, no clock sync, no key exchange.
+2. **Loss is normal.** Diodes drop packets when the sender exceeds the line rate, when
+   buffers overflow, or when the receiver restarts.
+3. **The high side trusts nothing from the low side by default.** The connected network is
+   the more exposed one; whatever crosses the diode is input from a less trusted zone.
+4. **Operations happen on both sides separately.** Either side can restart, be upgraded, or
+   lose state without the other side knowing.
+
+## Components
+
+```
+LOW SIDE (connected)                              HIGH SIDE (protected)
+
+ ┌──────────┐   ┌────────────┐   ┌──────────┐      ┌────────────┐   ┌─────────┐
+ │ sources  │──►│ normalizer │──►│ packager │      │ reassembler│──►│ intake  │
+ └──────────┘   └────────────┘   └────┬─────┘      └─────▲──────┘   └────┬────┘
+   abuse.ch      Indicator →          │ envelope          │ frames        │ verify
+   JSONL, ...    STIX 2.1             │ + payload         │               │ classify
+                 deterministic ids    ▼                   │               │ apply
+                                 ┌──────────┐  UDP   ┌────┴─────┐     ┌───▼──────────┐
+                                 │ chunker  │═══════►│  socket  │     │ sinks        │
+                                 │ + sender │ diode  └──────────┘     │  archive     │
+                                 └──────────┘                         │  hash list   │
+                                 parity, rounds,                      │  (TAXII)     │
+                                 pacing                               └──────────────┘
+```
+
+| module                | side | responsibility                                                  |
+|-----------------------|------|-----------------------------------------------------------------|
+| `crossfeed.contract`  | both | schemas, canonical JSON, signing, ordering rules; no I/O        |
+| `crossfeed.stix`      | both | indicator model, normalization, STIX mapping                    |
+| `crossfeed.transport` | both | frames, parity, chunking, reassembly, UDP                       |
+| `crossfeed.low`       | low  | sources, packager (owns the sequence counter and signing key)   |
+| `crossfeed.high`      | high | intake (owns the stream position and trust store), sinks        |
+
+Dependencies point one way: `low` and `high` depend on `contract`, `stix` and `transport`;
+those three never depend on `low` or `high`, and `contract` depends on nothing else in the
+project. The two sides share code but never share state.
+
+## Reliability without feedback
+
+Three mechanisms, from cheapest to most expensive:
+
+1. **Parity per group.** One lost datagram in every group of eight is repaired on arrival.
+2. **Rounds.** Each transfer is sent several times. Frames already received are ignored;
+   missing ones fill in. A completed transfer is remembered so later rounds cost nothing.
+3. **Snapshots.** If deltas were missed entirely (the receiver was down), the next snapshot
+   resets the stream. The low side sends one periodically; the high side converges without
+   anyone intervening.
+
+Pacing on the sender (token bucket, default 10 MiB/s) prevents the most common loss cause on
+real hardware: bursts above the diode's rate.
+
+## Ordering and state
+
+Each side owns exactly one piece of durable state per stream:
+
+- low side: `(epoch, last issued sequence)`, written before a transfer is returned
+- high side: `(epoch, last applied sequence)`, written after every sink succeeded
+
+Both are tiny JSON files replaced atomically. The rules that relate them are in
+`crossfeed/contract/sequencing.py` and tabulated in [protocol.md](protocol.md#7-ordering).
+
+## Integration points
+
+- **SIEM / TIP on the high side:** a read-only TAXII 2.1 server over the archive (planned).
+- **File scanners on the high side:** `HashListSink` writes one SHA-256 per line, the format
+  EASS reads for its local hash reputation layer.
+- **Analysis tools on the low side:** anything that emits STIX 2.1 can become a source; an
+  EASS exporter that turns scan results into indicators is planned.
+
+## Out of scope
+
+- Moving files or arbitrary data: only STIX bundles cross.
+- Anything flowing from high to low.
+- Replacing the diode: crossfeed assumes one exists, or a firewall configuration that
+  enforces the same one-way property.

@@ -1,0 +1,64 @@
+from datetime import UTC, datetime
+
+import pytest
+
+from crossfeed.errors import IndicatorError
+from crossfeed.stix import Indicator, sha256_from_pattern, to_stix
+from crossfeed.stix.normalize import pattern_for
+
+OBSERVED = datetime(2026, 12, 12, 9, 0, 0, 123000, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("kind", "raw", "expected"),
+    [
+        ("sha256", " " + "AB" * 32 + " ", "ab" * 32),
+        ("md5", "44D88612FEA8A8F36DE82E1278ABB02F", "44d88612fea8a8f36de82e1278abb02f"),
+        ("domain", "Update-Check.Example.TEST.", "update-check.example.test"),
+        ("domain", "bücher.example", "xn--bcher-kva.example"),
+        ("ipv4", "192.0.2.15", "192.0.2.15"),
+        ("url", "HTTP://User@Login.Example.test/A?b=C", "http://User@login.example.test/A?b=C"),
+    ],
+)
+def test_values_are_normalized(kind, raw, expected):
+    assert Indicator.create(kind, raw, source="t").value == expected
+
+
+@pytest.mark.parametrize(
+    ("kind", "raw"),
+    [
+        ("sha256", "abc"),
+        ("sha1", "g" * 40),
+        ("ipv4", "999.1.1.1"),
+        ("domain", "localhost"),
+        ("domain", "-bad.example"),
+        ("url", "ftp://example.test/file"),
+        ("url", "http://exa mple.test/"),
+    ],
+)
+def test_invalid_values_are_rejected(kind, raw):
+    with pytest.raises(IndicatorError):
+        Indicator.create(kind, raw, source="t")
+
+
+def test_same_observable_from_two_sources_gets_one_id():
+    first = to_stix(Indicator.create("sha256", "AA" * 32, source="feed-a"), "p", OBSERVED)
+    second = to_stix(Indicator.create("sha256", "aa" * 32, source="feed-b"), "p", OBSERVED)
+    assert first["id"] == second["id"]
+
+
+def test_pattern_quotes_are_escaped():
+    indicator = Indicator.create("url", "http://example.test/a'b\\c", source="t")
+    assert pattern_for(indicator) == "[url:value = 'http://example.test/a\\'b\\\\c']"
+
+
+def test_stix_object_shape():
+    indicator = Indicator.create(
+        "sha256", "ab" * 32, source="feed", malware_family="Family", confidence=80, labels=["x"]
+    )
+    obj = to_stix(indicator, "producer", OBSERVED)
+    assert obj["spec_version"] == "2.1"
+    assert obj["modified"] == "2026-12-12T09:00:00.123Z"
+    assert obj["pattern_type"] == "stix"
+    assert obj["name"] == "Family"
+    assert sha256_from_pattern(obj["pattern"]) == "ab" * 32
