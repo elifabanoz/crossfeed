@@ -59,13 +59,17 @@ class SendOptions:
 def send_frames(frames: list[bytes], options: SendOptions) -> int:
     pacer = Pacer(options.bytes_per_second)
     sent = 0
-    family = socket.AF_INET6 if ":" in options.host else socket.AF_INET
+    family, _, _, _, address = socket.getaddrinfo(
+        options.host, options.port, type=socket.SOCK_DGRAM
+    )[0]
+    # Deliberately not connect()ed: a connected UDP socket reports ICMP errors from the far
+    # side (port unreachable) on the next send, which would make the sender react to a
+    # return channel. An unconnected socket with sendto() never sees them.
     with socket.socket(family, socket.SOCK_DGRAM) as sock:
-        sock.connect((options.host, options.port))
         for round_number in range(options.rounds):
             for frame in frames:
                 pacer.wait(len(frame))
-                sock.send(frame)
+                sock.sendto(frame, address)
                 sent += 1
             log.debug("round %d/%d sent %d frames", round_number + 1, options.rounds, len(frames))
             if round_number + 1 < options.rounds:
