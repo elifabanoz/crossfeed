@@ -3,10 +3,15 @@
 One cycle sends at most one transfer. A snapshot goes out as the first transfer of an epoch
 and whenever the last one is older than the snapshot interval; otherwise a delta carries the
 objects that changed since the previous transfer, and nothing is sent when nothing changed.
+Each cycle also expires indicators past their age limit and, after sending, prunes inactive
+indicators that a snapshot has already left out for long enough.
 
 A source that fails is logged and skipped; the others still run and the cycle still sends.
-A failed read is not recorded as a run, so it is retried in the next cycle. Every transfer
-is also written to the outbox directory for diodes that carry files rather than datagrams.
+A failed recent read is retried in the next cycle. Full reads download large export files
+that count against a daily allowance, so they are scheduled by attempt rather than by
+success: never more often than the source's ``min_full_interval_seconds`` and at most
+``max_full_reads_per_day`` per UTC day. Every transfer is also written to the outbox
+directory for diodes that carry files rather than datagrams.
 """
 
 import logging
@@ -59,6 +64,9 @@ class LowRunner:
                 raise ConfigError(f"{settings.name} cannot be read in full mode")
             if settings.recent_every_seconds and Mode.RECENT not in source.modes:
                 raise ConfigError(f"{settings.name} cannot be read in recent mode")
+            floor = getattr(source, "min_full_interval_seconds", 0)
+            if 0 < settings.full_every_seconds < floor:
+                raise ConfigError(f"{settings.name} full reads may run at most every {floor} s")
         self.config = config
         self.sources = list(sources)
         self.store = store
@@ -67,18 +75,33 @@ class LowRunner:
         self.clock = clock
         self.outbox = config.state_dir / "outbox"
 
-    def due(self, settings: SourceConfig, mode: Mode, now: datetime) -> bool:
-        every = settings.full_every_seconds if mode is Mode.FULL else settings.recent_every_seconds
-        if every <= 0:
+    def due(self, settings: SourceConfig, source: Source, mode: Mode, now: datetime) -> bool:
+        if mode is Mode.RECENT:
+            every = settings.recent_every_seconds
+            last = self.store.last_run(settings.name, mode)
+            return every > 0 and (last is None or now - last >= timedelta(seconds=every))
+        every = timedelta(seconds=settings.full_every_seconds)
+        if every <= timedelta(0):
             return False
-        last = self.store.last_run(settings.name, mode)
-        return last is None or now - last >= timedelta(seconds=every)
+        if any(now - at < every for at in self.store.attempts(settings.name, mode, now - every)):
+            return False
+        allowance = getattr(source, "max_full_reads_per_day", None)
+        today = now.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        if (
+            allowance is not None
+            and len(self.store.attempts(settings.name, mode, today)) >= allowance
+        ):
+            log.warning("%s: no full reads left for today (%d a day)", settings.name, allowance)
+            return False
+        return True
 
     def collect(self, now: datetime) -> None:
         for settings, source in self.sources:
             for mode in (Mode.FULL, Mode.RECENT):
-                if not self.due(settings, mode, now):
+                if not self.due(settings, source, mode, now):
                     continue
+                if mode is Mode.FULL:
+                    self.store.record_attempt(settings.name, mode, now)
                 try:
                     source.skipped = 0
                     indicators = list(source.parse(source.fetch(mode), mode))
@@ -88,7 +111,7 @@ class LowRunner:
                         indicators,
                         now,
                         self.config.producer,
-                        self.config.revoke_after_missing,
+                        self.config.expire_after_missing,
                     )
                 except CrossfeedError as error:
                     log.error("collect %s %s failed: %s", settings.name, mode, error)
@@ -98,20 +121,21 @@ class LowRunner:
                     continue
                 log.info(
                     "collect %s %s: %d indicators, %d skipped, %d added, %d updated, "
-                    "%d revoked, %d refused at the object limit, %d seen after revocation",
+                    "%d reactivated, %d expired, %d revoked, %d refused at the object limit",
                     settings.name,
                     mode,
                     len(indicators),
                     source.skipped,
                     result.added,
                     result.updated,
+                    result.reactivated,
+                    result.expired,
                     result.revoked,
                     result.refused,
-                    result.seen_after_revocation,
                 )
                 if result.refused:
                     log.warning("store is full (%d objects)", self.config.max_objects)
-                # A full read settles one choice; a recent read right after it adds nothing.
+                # A full read covers everything a recent read right after it would return.
                 break
 
     def package(self, now: datetime) -> Transfer | None:
@@ -137,7 +161,9 @@ class LowRunner:
             log.info("no changes since the last transfer; nothing to send")
             return None
         identity = producer_identity(config.producer, now)
-        transfer = self.packager.build([identity, *objects], kind, config.max_payload_bytes)
+        transfer = self.packager.build(
+            [identity, *objects], kind, config.max_payload_bytes, config.max_decoded_bytes
+        )
         manifest = transfer.manifest
         write_outbox(self.outbox, transfer, config.outbox_keep)
         self.store.mark_sent(
@@ -162,11 +188,17 @@ class LowRunner:
     def run_once(self) -> Transfer | None:
         now = self.clock()
         self.collect(now)
+        aged = self.store.expire_aged(now, self.config.expire_after_days)
+        if aged:
+            log.info("%d indicators expired by age", aged)
         try:
             transfer = self.package(now)
         except CrossfeedError as error:
             log.error("packaging failed: %s", error)
             return None
+        pruned = self.store.prune(now, self.config.prune_inactive_after_days)
+        if pruned:
+            log.info("%d inactive indicators pruned from the store", pruned)
         if transfer is not None:
             try:
                 self.send(transfer)

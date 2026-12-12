@@ -9,11 +9,16 @@ state_dir = "var/low"
 # One cycle collects from every source that is due, then sends at most one transfer.
 cycle_seconds = 900
 snapshot_every_seconds = 21600
-# An indicator is revoked after it was missing from this many consecutive full exports of
-# every full-mode source that reported it. Sources that only offer recent queries never revoke.
-revoke_after_missing = 3
+# An indicator expires after it was missing from this many consecutive full reads of every
+# full-mode source that reported it. Recent reads never end an indicator (ADR 6).
+expire_after_missing = 3
+# Expired and revoked indicators leave the store this many days after the first snapshot
+# that no longer carried them.
+prune_inactive_after_days = 7
 max_objects = 1000000
 max_payload_bytes = 67108864
+# Must not exceed what the receiver accepts after decompression (256 MiB by default there).
+max_decoded_bytes = 268435456
 outbox_keep = 200
 
 [send]
@@ -28,6 +33,16 @@ bytes_per_second = 10485760
 # Upper bound for domains and IP addresses a feed marks as compromised: they belong to
 # legitimate hosts, and blocking them hurts more than blocking an attacker's own host.
 compromised_cap = 30
+
+# Indicators nobody reported for this many days expire, by type; 0 means never. Hashes do
+# not age: a file stays malicious, so only a full read or a false-positive signal ends one.
+[expire_after_days]
+ipv4 = 30
+url = 90
+domain = 180
+md5 = 0
+sha1 = 0
+sha256 = 0
 
 [sources.threatfox]
 enabled = false

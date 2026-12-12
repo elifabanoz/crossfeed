@@ -1,6 +1,7 @@
 """run-low cycles against a real store and packager, delivered to a real high side intake."""
 
 import dataclasses
+import json
 import logging
 from datetime import timedelta
 from types import SimpleNamespace
@@ -63,7 +64,7 @@ def lab(tmp_path, signing_key, trust):
     config = dataclasses.replace(
         base,
         state_dir=tmp_path / "low",
-        revoke_after_missing=3,
+        expire_after_missing=3,
         snapshot_every_seconds=6 * 3600,
         outbox_keep=5,
     )
@@ -93,7 +94,7 @@ def lab(tmp_path, signing_key, trust):
                     full_every_seconds=900 if full else 0,
                 )
             )
-        store = Store(config.state_dir / "store.sqlite3", config.max_objects)
+        store = Store(config.state_dir / "store.sqlite3", config.max_objects, durable=False)
         stores.append(store)
         packager = Packager(
             config.stream,
@@ -112,16 +113,28 @@ def lab(tmp_path, signing_key, trust):
         )
 
     yield SimpleNamespace(
-        config=config, clock=clock, delivered=delivered, hashes=hashes, runner=runner
+        config=config,
+        clock=clock,
+        delivered=delivered,
+        hashes=hashes,
+        archive=tmp_path / "high" / "a",
+        runner=runner,
     )
     for store in stores:
         store.close()
 
 
-def write_list(path, *values):
+def write_list(path, *values, false_positives=()):
     path.parent.mkdir(parents=True, exist_ok=True)
-    rows = [f'{{"type": "sha256", "value": "{v}", "source": "curated"}}' for v in values]
-    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    rows = [{"type": "sha256", "value": v, "source": "curated"} for v in values]
+    rows += [{"type": "sha256", "value": v, "revoked": True} for v in false_positives]
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+
+def archived(lab, transfer):
+    manifest = transfer.manifest
+    name = f"{manifest.sequence:012d}-{manifest.kind}.json"
+    return json.loads((lab.archive / manifest.stream / f"{manifest.epoch:06d}" / name).read_text())
 
 
 def cycles(lab, runner, count):
@@ -164,7 +177,7 @@ def test_indicator_leaving_the_recent_window_is_not_revoked(lab):
     assert sum(t is not None for t in sent) >= 1  # the 6-hour snapshot still includes "a"
 
 
-def test_indicator_missing_from_k_full_reads_is_revoked_on_the_high_side(lab, tmp_path):
+def test_indicator_missing_from_k_full_reads_expires_on_the_high_side(lab, tmp_path):
     path = tmp_path / "curated.jsonl"
     write_list(path, "a" * 64, "b" * 64)
     runner = lab.runner(JsonlSource(path, "curated"))
@@ -174,9 +187,87 @@ def test_indicator_missing_from_k_full_reads_is_revoked_on_the_high_side(lab, tm
     write_list(path, "b" * 64)
     assert cycles(lab, runner, 2) == [None, None]
     assert lab.hashes.current() == {"a" * 64, "b" * 64}
-    [revocation] = cycles(lab, runner, 1)
-    assert revocation.manifest.kind is Kind.DELTA
+    [expiry] = cycles(lab, runner, 1)
+    assert expiry.manifest.kind is Kind.DELTA
+    [obj] = [o for o in archived(lab, expiry)["objects"] if o["type"] == "indicator"]
+    assert obj["valid_until"] == obj["modified"] and "revoked" not in obj
     assert lab.hashes.current() == {"b" * 64}
+
+    # Back in the list: the same id returns without valid_until.
+    write_list(path, "a" * 64, "b" * 64)
+    [back] = cycles(lab, runner, 1)
+    [again] = [o for o in archived(lab, back)["objects"] if o["type"] == "indicator"]
+    assert again["id"] == obj["id"] and "valid_until" not in again
+    assert lab.hashes.current() == {"a" * 64, "b" * 64}
+
+
+def test_false_positive_revokes_and_a_return_gets_a_new_id(lab, tmp_path):
+    path = tmp_path / "curated.jsonl"
+    write_list(path, "a" * 64, "b" * 64)
+    runner = lab.runner(JsonlSource(path, "curated"))
+    first = runner.run_once()
+    old_id = next(
+        o["id"] for o in archived(lab, first)["objects"] if "a" * 64 in o.get("pattern", "")
+    )
+
+    write_list(path, "b" * 64, false_positives=["a" * 64])
+    [revocation] = cycles(lab, runner, 1)
+    [revoked] = [o for o in archived(lab, revocation)["objects"] if o["type"] == "indicator"]
+    assert (revoked["id"], revoked["revoked"]) == (old_id, True)
+    assert lab.hashes.current() == {"b" * 64}
+
+    write_list(path, "a" * 64, "b" * 64)
+    [reissue] = cycles(lab, runner, 1)
+    [fresh] = [o for o in archived(lab, reissue)["objects"] if o["type"] == "indicator"]
+    assert fresh["id"] != old_id and "revoked" not in fresh
+    assert lab.hashes.current() == {"a" * 64, "b" * 64}
+
+
+def test_revocation_and_reissue_in_one_delta_leave_the_value_listed(lab, tmp_path):
+    path = tmp_path / "curated.jsonl"
+    write_list(path, "a" * 64)
+    feed = JsonlSource(path, "curated")
+    runner = lab.runner(feed)
+    runner.run_once()
+    # Revoked and seen again before the next transfer: one delta carries the passive old id
+    # and the active new one.
+    write_list(path, false_positives=["a" * 64])
+    runner.collect(lab.clock() + CYCLE)
+    write_list(path, "a" * 64)
+    lab.clock.advance(2 * CYCLE)
+    delta = runner.run_once()
+    indicators = [o for o in archived(lab, delta)["objects"] if o["type"] == "indicator"]
+    assert sorted(o.get("revoked", False) for o in indicators) == [False, True]
+    assert lab.hashes.current() == {"a" * 64}
+
+
+def test_ageing_expires_on_the_high_side(lab):
+    feed = RecentFeed("a" * 64, "b" * 64)
+    ages = dict(lab.config.expire_after_days, sha256=1)
+    runner = lab.runner(feed, expire_after_days=ages, snapshot_every_seconds=7 * 86400)
+    runner.run_once()
+    feed.window = ["b" * 64]
+    lab.clock.advance(timedelta(days=1, minutes=1))
+    expiry = runner.run_once()
+    assert expiry.manifest.kind is Kind.DELTA
+    assert lab.hashes.current() == {"b" * 64}
+
+
+def test_expired_indicators_are_pruned_after_the_next_snapshot(lab, tmp_path):
+    path = tmp_path / "curated.jsonl"
+    write_list(path, "a" * 64, "b" * 64)
+    runner = lab.runner(JsonlSource(path, "curated"), prune_inactive_after_days=2)
+    runner.run_once()
+    write_list(path, "b" * 64)
+    cycles(lab, runner, 3)
+    assert runner.store.counts()["expired"] == 1
+    lab.clock.advance(timedelta(hours=6))
+    assert runner.run_once().manifest.kind is Kind.SNAPSHOT
+    lab.clock.advance(timedelta(days=2) - CYCLE)
+    runner.run_once()
+    assert runner.store.counts()["expired"] == 1
+    cycles(lab, runner, 1)
+    assert runner.store.counts() == {"active": 1, "expired": 0, "revoked": 0, "pending": 0}
 
 
 def test_periodic_snapshot(lab):
@@ -250,3 +341,76 @@ def test_restart_keeps_schedule_and_numbering(lab):
     feed.window.append("b" * 64)
     lab.clock.advance()
     assert lab.runner(feed).run_once().manifest.sequence == 2
+
+
+class FullFeed(RecentFeed):
+    """A full-mode feed with a download allowance, like the abuse.ch exports."""
+
+    name = "full-feed"
+    modes = frozenset({Mode.FULL})
+    min_full_interval_seconds = 6 * 3600
+    max_full_reads_per_day = 4
+
+    def __init__(self, *window):
+        super().__init__(*window)
+        self.fetches = []
+
+    def fetch(self, mode):
+        self.fetches.append(mode)
+        return super().fetch(mode)
+
+
+def full_runner(lab, feed, every):
+    settings = dataclasses.replace(
+        load_config().sources["urlhaus"],
+        name=feed.name,
+        enabled=True,
+        recent_every_seconds=0,
+        full_every_seconds=every,
+    )
+    runner = lab.runner(RecentFeed())
+    return LowRunner(
+        runner.config, [(settings, feed)], runner.store, runner.packager, runner.send, lab.clock
+    )
+
+
+def test_full_reads_respect_the_interval(lab):
+    feed = FullFeed("a" * 64)
+    runner = full_runner(lab, feed, every=6 * 3600)
+    runner.run_once()
+    cycles(lab, runner, 4 * 24 - 1)  # one day of 15-minute cycles
+    assert len(feed.fetches) == 4
+
+
+def test_failed_full_reads_count_against_the_daily_allowance(lab, caplog):
+    feed = FullFeed("a" * 64)
+    feed.fail = True
+    runner = full_runner(lab, feed, every=6 * 3600)
+    with caplog.at_level(logging.ERROR):
+        runner.run_once()
+        cycles(lab, runner, 4 * 24 - 1)
+    assert len(feed.fetches) == 4
+    assert caplog.text.count("collect full-feed full failed") == 4
+
+
+def test_full_read_schedule_holds_across_restarts(lab):
+    feed = FullFeed("a" * 64)
+    for _ in range(10):
+        runner = full_runner(lab, feed, every=6 * 3600)
+        runner.run_once()
+        lab.clock.advance(timedelta(hours=1))
+    assert len(feed.fetches) == 2
+
+
+def test_full_interval_below_the_source_minimum_is_rejected(lab):
+    feed = FullFeed("a" * 64)
+    with pytest.raises(ConfigError, match="at most every 21600"):
+        full_runner(lab, feed, every=3600)
+
+
+def test_transfer_that_would_decode_past_the_receiver_limit_is_not_built(lab, caplog):
+    runner = lab.runner(RecentFeed("a" * 64), max_decoded_bytes=500)
+    with caplog.at_level(logging.ERROR):
+        assert runner.run_once() is None
+    assert "decodes to" in caplog.text
+    assert lab.delivered == []

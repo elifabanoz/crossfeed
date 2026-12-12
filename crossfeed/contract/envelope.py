@@ -88,7 +88,11 @@ def open_envelope(data: bytes, trust: TrustStore) -> Manifest:
 
 
 def encode_payload(bundle: dict[str, Any], encoding: Encoding) -> bytes:
-    raw = canonical_json(bundle)
+    return encode_canonical(canonical_json(bundle), encoding)
+
+
+def encode_canonical(raw: bytes, encoding: Encoding) -> bytes:
+    """Encode an already canonical bundle; lets a producer check its size first."""
     if encoding is Encoding.IDENTITY:
         return raw
     # mtime=0 keeps the encoded bytes, and therefore the digest, reproducible.

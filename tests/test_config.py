@@ -21,6 +21,15 @@ def test_packaged_defaults_load():
         "malwarebazaar": 80,
     }
     assert not any(s.enabled for s in config.sources.values())
+    assert config.expire_after_days == {
+        "sha256": 0,
+        "sha1": 0,
+        "md5": 0,
+        "url": 90,
+        "domain": 180,
+        "ipv4": 30,
+    }
+    assert (config.expire_after_missing, config.prune_inactive_after_days) == (3, 7)
 
 
 def test_site_file_overrides_single_keys(tmp_path):
@@ -77,7 +86,13 @@ def test_threatfox_gets_the_compromised_cap(tmp_path):
         ("[send]\nport = 70000\n", "send.port must be 1 to 65535"),
         ("[confidence]\ncompromised_cap = 101\n", "compromised_cap must be 0 to 100"),
         ("[sources.urlhaus]\ndefault_confidence = -5\n", "must be 0 to 100"),
-        ("[sources.urlhaus]\nenabled = true\nrecent_every_seconds = 0\n", "neither recent"),
+        (
+            "[sources.urlhaus]\nenabled = true\nrecent_every_seconds = 0\nfull_every_seconds = 0\n",
+            "neither recent",
+        ),
+        ("[expire_after_days]\nipv6 = 30\n", "unknown key expire_after_days.ipv6"),
+        ("[expire_after_days]\nurl = -1\n", "expire_after_days.url must be at least 0"),
+        ("[low]\nprune_inactive_after_days = 0\n", "prune_inactive_after_days must be at least 1"),
         ("[sources.urlhaus]\nlimit = 'all'\n", "sources.urlhaus.limit must be an integer"),
         ("low = 3\n", "low must be a table"),
         ("[files.curated]\nfull_every_seconds = 60\n", "missing key files.curated.path"),

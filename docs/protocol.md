@@ -132,7 +132,30 @@ Gap deltas are held (bounded) and applied once the missing ones arrive. A new ep
 only through a snapshot. The position is written after all sinks have applied the transfer, so
 sinks must be idempotent.
 
-## 8. Versioning
+## 8. Indicator lifecycle
+
+The payload is a STIX 2.1 bundle. Receivers decide whether an indicator is in force from the
+object alone, never from their own clock:
+
+- **passive** if `revoked` is `true`, or if `valid_until` is present and not later than the
+  object's own `modified`;
+- **active** otherwise.
+
+The producer ends an indicator in one of two ways ([ADR 6](adr/0006-expiry-and-revocation.md)):
+
+- **Expiry** (the feed stopped listing it, or nobody reported it for longer than the age limit
+  of its type): a new version with `valid_until` equal to its `modified`. If the indicator
+  comes back, a later version without `valid_until` makes it active again under the same id.
+- **Revocation** (a definite false positive): a new version with `revoked: true`. STIX forbids
+  later versions of a revoked object, so if the value comes back it is issued under a new id,
+  `uuid5(namespace, "<type>:<value>:<generation>")` with the generation counted from 1.
+  Generation 0 uses `"<type>:<value>"`.
+
+One bundle may carry the same value twice: the passive last version of an old id and an
+active new generation. Receivers that keep a per-value view, such as the hash list, treat the
+value as active. A snapshot carries only active indicators and replaces the receiver's view.
+
+## 9. Versioning
 
 Any change to the frame layout raises the frame version. Any change to the manifest or envelope
 that a version 1 receiver would misread raises the schema name (`crossfeed.manifest/2`).

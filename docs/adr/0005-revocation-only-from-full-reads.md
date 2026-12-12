@@ -1,6 +1,6 @@
 # 5. Revocation only from full reads
 
-Status: accepted
+Status: accepted; the revocation part is replaced by [ADR 6](0006-expiry-and-revocation.md).
 
 ## Context
 

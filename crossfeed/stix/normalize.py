@@ -1,4 +1,11 @@
-"""Indicator to STIX 2.1 mapping with deterministic identifiers."""
+"""Indicator to STIX 2.1 mapping with deterministic identifiers.
+
+Lifecycle, as both sides read it (docs/protocol.md, ADR 6): an indicator is passive when it
+is revoked, or when it carries a ``valid_until`` that is not later than its own ``modified``.
+Expiry is decided by the producer and written into the object, so the receiver never needs a
+clock of its own. Revocation is reserved for a definite false positive and is final for that
+id; if the value comes back, it is issued under the next generation's id.
+"""
 
 import re
 import uuid
@@ -28,8 +35,11 @@ def stix_time(moment: datetime) -> str:
     )
 
 
-def indicator_id(kind: IndicatorType, value: str) -> str:
-    return f"indicator--{uuid.uuid5(NAMESPACE, f'{kind}:{value}')}"
+def indicator_id(kind: IndicatorType, value: str, generation: int = 0) -> str:
+    # Generation 0 keeps the plain name so that ids issued before generations existed and
+    # ids from other deployments still match.
+    name = f"{kind}:{value}" if generation == 0 else f"{kind}:{value}:{generation}"
+    return f"indicator--{uuid.uuid5(NAMESPACE, name)}"
 
 
 def identity_id(producer_id: str) -> str:
@@ -57,12 +67,21 @@ def producer_identity(producer_id: str, created: datetime) -> dict[str, Any]:
     }
 
 
-def to_stix(indicator: Indicator, producer_id: str, observed: datetime) -> dict[str, Any]:
+def parse_stix_time(value: str) -> datetime:
+    moment = datetime.fromisoformat(value)
+    if moment.tzinfo is None:
+        raise ValueError("STIX timestamps must carry a time zone")
+    return moment
+
+
+def to_stix(
+    indicator: Indicator, producer_id: str, observed: datetime, generation: int = 0
+) -> dict[str, Any]:
     created = stix_time(indicator.first_seen or observed)
     obj: dict[str, Any] = {
         "type": "indicator",
         "spec_version": "2.1",
-        "id": indicator_id(indicator.type, indicator.value),
+        "id": indicator_id(indicator.type, indicator.value, generation),
         "created": created,
         "modified": stix_time(observed),
         "created_by_ref": identity_id(producer_id),
@@ -81,6 +100,18 @@ def to_stix(indicator: Indicator, producer_id: str, observed: datetime) -> dict[
     if indicator.revoked:
         obj["revoked"] = True
     return obj
+
+
+def is_passive(obj: dict[str, Any]) -> bool:
+    """Revoked, or expired by its own valid_until; raises ValueError on bad timestamps."""
+    if obj.get("revoked") is True:
+        return True
+    valid_until = obj.get("valid_until")
+    if valid_until is None:
+        return False
+    if not isinstance(valid_until, str) or not isinstance(obj.get("modified"), str):
+        raise ValueError("valid_until and modified must be timestamps")
+    return parse_stix_time(valid_until) <= parse_stix_time(obj["modified"])
 
 
 def sha256_from_pattern(pattern: str) -> str | None:

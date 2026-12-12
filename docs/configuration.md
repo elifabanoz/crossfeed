@@ -26,15 +26,25 @@ full_every_seconds = 900
 A source is read in one of two modes:
 
 - **recent**: what the feed added lately. A recent read adds and updates indicators but never
-  revokes one: an indicator that drops out of the window may still be served by the feed.
-- **full**: everything the feed still serves. An indicator is revoked once it was missing from
-  `revoke_after_missing` consecutive full reads of every full-mode source that reported it.
+  ends one: an indicator that drops out of the window may still be served by the feed.
+- **full**: everything the feed still serves. An indicator expires once it was missing from
+  `expire_after_missing` consecutive full reads of every full-mode source that reported it.
 
 Each source declares the modes it supports, and the configuration schedules them with
 `recent_every_seconds` and `full_every_seconds` (0 turns a mode off). The abuse.ch sources
-support recent reads only. Their full exports are served only with the Auth-Key in the URL
-path, which crossfeed does not do, so these sources never cause a revocation. A local JSONL
-file under `[files.<name>]` is a complete list maintained by hand and is read in full mode.
+support recent reads only. A local JSONL file under `[files.<name>]` is a complete list
+maintained by hand and is read in full mode; a row with `"revoked": true` marks a false
+positive. A source may also limit its full reads, for example to a daily download allowance;
+such limits count failed attempts too.
+
+## Expiry, revocation and pruning
+
+How an indicator ends is described in [ADR 6](adr/0006-expiry-and-revocation.md). Besides
+full reads, `[expire_after_days]` expires indicators that nobody reported for that many days,
+per type; 0 turns ageing off. By default addresses age after 30 days, URLs after 90 and
+domains after 180; hashes never age and end only through a full read or a false positive.
+Expired and revoked indicators stay in the store until the first snapshot without them is
+`prune_inactive_after_days` old.
 
 ## Confidence
 
@@ -55,5 +65,8 @@ transfer: a snapshot when the epoch has none yet or the last one is older than
 position) and `outbox/` (the newest `outbox_keep` transfers).
 
 The store holds at most `max_objects` indicators; new ones beyond that are refused and
-logged. A transfer whose encoded payload exceeds `max_payload_bytes` is not built, and no
-sequence number is spent on it.
+logged. A transfer whose encoded payload exceeds `max_payload_bytes`, or whose bundle would
+decode to more than `max_decoded_bytes`, is not built, and no sequence number is spent on it.
+Keep `max_decoded_bytes` at or below the receiver's own decoding limit (256 MiB by default):
+the receiver drops a larger payload and has no way to say so. With both abuse.ch full exports
+enabled, a snapshot decoded to about 241 MiB in December 2026.

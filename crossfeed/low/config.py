@@ -13,6 +13,9 @@ from pathlib import Path
 from typing import Any
 
 from crossfeed.errors import CrossfeedError
+from crossfeed.stix.indicator import IndicatorType
+
+INDICATOR_TYPES = [str(kind) for kind in IndicatorType]
 
 
 class ConfigError(CrossfeedError):
@@ -46,9 +49,12 @@ class LowConfig:
     state_dir: Path
     cycle_seconds: int
     snapshot_every_seconds: int
-    revoke_after_missing: int
+    expire_after_missing: int
+    prune_inactive_after_days: int
+    expire_after_days: dict[str, int]
     max_objects: int
     max_payload_bytes: int
+    max_decoded_bytes: int
     outbox_keep: int
     compromised_cap: int
     send: SendConfig
@@ -151,7 +157,14 @@ def load_config(path: Path | None = None) -> LowConfig:
     top = take(
         {"files": {}, **raw},
         "config",
-        {"low": dict, "send": dict, "confidence": dict, "sources": dict, "files": dict},
+        {
+            "low": dict,
+            "send": dict,
+            "confidence": dict,
+            "expire_after_days": dict,
+            "sources": dict,
+            "files": dict,
+        },
     )
     low = take(
         top["low"],
@@ -163,18 +176,22 @@ def load_config(path: Path | None = None) -> LowConfig:
             "state_dir": str,
             "cycle_seconds": int,
             "snapshot_every_seconds": int,
-            "revoke_after_missing": int,
+            "expire_after_missing": int,
+            "prune_inactive_after_days": int,
             "max_objects": int,
             "max_payload_bytes": int,
+            "max_decoded_bytes": int,
             "outbox_keep": int,
         },
     )
     for key in (
         "cycle_seconds",
         "snapshot_every_seconds",
-        "revoke_after_missing",
+        "expire_after_missing",
+        "prune_inactive_after_days",
         "max_objects",
         "max_payload_bytes",
+        "max_decoded_bytes",
         "outbox_keep",
     ):
         check_range(f"low.{key}", low[key], 1)
@@ -186,6 +203,9 @@ def load_config(path: Path | None = None) -> LowConfig:
     check_range("send.port", send["port"], 1, 65535)
     check_range("send.rounds", send["rounds"], 1, 100)
     check_range("send.bytes_per_second", send["bytes_per_second"], 0)
+    ages = take(top["expire_after_days"], "expire_after_days", dict.fromkeys(INDICATOR_TYPES, int))
+    for kind, days in ages.items():
+        check_range(f"expire_after_days.{kind}", days, 0)
     confidence = take(top["confidence"], "confidence", {"compromised_cap": int})
     check_range("confidence.compromised_cap", confidence["compromised_cap"], 0, 100)
 
@@ -214,9 +234,12 @@ def load_config(path: Path | None = None) -> LowConfig:
         state_dir=Path(low["state_dir"]),
         cycle_seconds=low["cycle_seconds"],
         snapshot_every_seconds=low["snapshot_every_seconds"],
-        revoke_after_missing=low["revoke_after_missing"],
+        expire_after_missing=low["expire_after_missing"],
+        prune_inactive_after_days=low["prune_inactive_after_days"],
+        expire_after_days=ages,
         max_objects=low["max_objects"],
         max_payload_bytes=low["max_payload_bytes"],
+        max_decoded_bytes=low["max_decoded_bytes"],
         outbox_keep=low["outbox_keep"],
         compromised_cap=confidence["compromised_cap"],
         send=SendConfig(**send),

@@ -4,13 +4,16 @@ Sinks are applied in order and must be idempotent: the receiver commits its stre
 only after every sink succeeded, so after a crash the same transfer may be applied again.
 """
 
+import logging
 from pathlib import Path
 from typing import Any, Protocol
 
 from crossfeed.contract import Kind, Manifest
 from crossfeed.contract.canonical import canonical_json
 from crossfeed.statefile import write_atomic
-from crossfeed.stix.normalize import sha256_from_pattern
+from crossfeed.stix.normalize import is_passive, sha256_from_pattern
+
+log = logging.getLogger(__name__)
 
 
 class Sink(Protocol):
@@ -40,6 +43,9 @@ class HashListSink:
 
     The format matches the local hash list EASS already reads, so a scanner on the protected
     network gets reputation data without any connection to the outside.
+
+    An indicator leaves the list when it is passive: revoked, or expired by a valid_until
+    that is not later than its own modified. The receiver's clock plays no part.
     """
 
     def __init__(self, path: Path) -> None:
@@ -51,14 +57,19 @@ class HashListSink:
         return {line.strip() for line in self.path.read_text("utf-8").splitlines() if line.strip()}
 
     def apply(self, manifest: Manifest, bundle: dict[str, Any]) -> None:
-        active, revoked = set(), set()
+        active, passive = set(), set()
         for obj in bundle.get("objects", []):
             if obj.get("type") != "indicator":
                 continue
             digest = sha256_from_pattern(obj.get("pattern", ""))
             if digest is None:
                 continue
-            (revoked if obj.get("revoked") else active).add(digest)
+            try:
+                (passive if is_passive(obj) else active).add(digest)
+            except ValueError as error:
+                log.warning("indicator %s ignored: %s", str(obj.get("id"))[:64], error)
         hashes = active if manifest.kind is Kind.SNAPSHOT else (self.current() | active)
-        hashes -= revoked
+        # One value can arrive twice in a bundle: the passive last version of an old id and
+        # an active new generation. The list holds values, so the active one wins.
+        hashes -= passive - active
         write_atomic(self.path, "".join(f"{h}\n" for h in sorted(hashes)).encode("ascii"))

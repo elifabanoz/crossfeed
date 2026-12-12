@@ -11,7 +11,9 @@ from typing import Any
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from crossfeed import __version__
-from crossfeed.contract import Encoding, Kind, Manifest, Payload, Transfer, encode_payload, seal
+from crossfeed.contract import Encoding, Kind, Manifest, Payload, Transfer, seal
+from crossfeed.contract.canonical import canonical_json
+from crossfeed.contract.envelope import encode_canonical
 from crossfeed.contract.manifest import format_time
 from crossfeed.errors import CrossfeedError
 from crossfeed.statefile import read_state, write_state
@@ -66,6 +68,7 @@ class Packager:
         objects: Sequence[dict[str, Any]],
         kind: Kind,
         max_payload_bytes: int | None = None,
+        max_decoded_bytes: int | None = None,
     ) -> Transfer:
         state = ProducerState.load(self.state_path)
         if kind is Kind.DELTA and state.sequence == 0:
@@ -76,9 +79,16 @@ class Packager:
             "id": f"bundle--{uuid.uuid5(NAMESPACE, f'{self.stream}:{state.epoch}:{sequence}')}",
             "objects": list(objects),
         }
-        payload = encode_payload(bundle, self.encoding)
+        raw = canonical_json(bundle)
         # Checked before the sequence is persisted: a number that is issued but never sent
-        # would leave the receiver waiting on a gap until the next snapshot.
+        # would leave the receiver waiting on a gap until the next snapshot. The decoded size
+        # matters as much as the encoded one: a receiver refuses a payload that expands past
+        # its own limit, and it cannot tell the producer.
+        if max_decoded_bytes is not None and len(raw) > max_decoded_bytes:
+            raise TransferTooLarge(
+                f"{kind} decodes to {len(raw)} bytes, limit is {max_decoded_bytes}"
+            )
+        payload = encode_canonical(raw, self.encoding)
         if max_payload_bytes is not None and len(payload) > max_payload_bytes:
             raise TransferTooLarge(
                 f"{kind} payload is {len(payload)} bytes, limit is {max_payload_bytes}"
