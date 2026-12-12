@@ -60,7 +60,7 @@ crossfeed pack --input var/low/collected/threatfox.jsonl --key keys/low.key
 
 Sources are `threatfox` (IOCs first seen in the last day), `urlhaus` (URLs added in the last
 three days) and `malwarebazaar` (the latest 100 samples). Rows without a confidence get a
-per-source default, which `--default-confidence` overrides.
+per-source default from the configuration file, see [docs/configuration.md](docs/configuration.md).
 
 To simulate the diode with containers (the high side has no outbound route at all), see
 [deploy/README.md](deploy/README.md).

@@ -5,16 +5,18 @@ from pathlib import Path
 import pytest
 
 from crossfeed.errors import FetchError, SourceError
-from crossfeed.low.sources import ThreatFoxSource
+from crossfeed.low.config import load_config
+from crossfeed.low.sources import Mode, ThreatFoxSource
 from crossfeed.low.sources.abusech import AUTH_KEY_ENV
 from crossfeed.stix import IndicatorType
 
 FIXTURE = Path(__file__).parent / "fixtures" / "threatfox" / "get_iocs.json"
 ROWS = json.loads(FIXTURE.read_bytes())["data"]
+DEFAULT = load_config().sources["threatfox"].default_confidence
 
 
-def parse(rows):
-    source = ThreatFoxSource(auth_key="unused")
+def parse(rows, **options):
+    source = ThreatFoxSource(auth_key="unused", **options)
     indicators = list(source.parse(json.dumps({"query_status": "ok", "data": rows}).encode()))
     return source, indicators
 
@@ -56,10 +58,27 @@ def test_row_fields_are_mapped():
     ).replace(tzinfo=UTC)
 
 
-def test_placeholder_malware_names_are_dropped():
-    row = first(lambda r: r["malware"] == "unknown")
+@pytest.mark.parametrize(
+    ("malware", "printable", "label"),
+    [
+        ("unknown", "Unknown malware", "malware"),
+        ("unknown_loader", "Unknown Loader", "loader"),
+        ("unknown_rat", "Unknown RAT", "rat"),
+        ("unknown_stealer", "Unknown Stealer", "stealer"),
+    ],
+)
+def test_placeholder_names_become_labels(malware, printable, label):
+    row = dict(ROWS[0], malware=malware, malware_printable=printable)
     _, [indicator] = parse([row])
     assert indicator.malware_family is None
+    assert label in indicator.labels
+
+
+def test_recorded_placeholders_become_labels():
+    row = first(lambda r: r["malware"] == "unknown_loader")
+    _, [indicator] = parse([row])
+    assert indicator.malware_family is None
+    assert "loader" in indicator.labels
 
 
 def test_compromised_hosts_are_labelled():
@@ -68,19 +87,58 @@ def test_compromised_hosts_are_labelled():
     assert "compromised" in indicator.labels
 
 
+@pytest.mark.parametrize(
+    ("ioc_type", "ioc"), [("domain", "shop.example.test"), ("ip:port", "192.0.2.7:443")]
+)
+def test_compromised_domains_and_addresses_are_capped(ioc_type, ioc):
+    row = dict(ROWS[0], ioc_type=ioc_type, ioc=ioc, is_compromised=True, confidence_level=100)
+    _, [indicator] = parse([row], compromised_cap=30)
+    assert indicator.confidence == 30
+    _, [low] = parse([dict(row, confidence_level=20)], compromised_cap=30)
+    assert low.confidence == 20
+    _, [defaulted] = parse(
+        [dict(row, confidence_level=None)], compromised_cap=30, default_confidence=80
+    )
+    assert defaulted.confidence == 30
+
+
+def test_cap_applies_only_to_compromised_domains_and_addresses():
+    url = dict(ROWS[0], ioc_type="url", ioc="http://shop.example.test/x", is_compromised=True)
+    clean = dict(ROWS[0], ioc_type="domain", ioc="c2.example.test", is_compromised=False)
+    _, indicators = parse(
+        [dict(url, confidence_level=100), dict(clean, confidence_level=100)], compromised_cap=30
+    )
+    assert [i.confidence for i in indicators] == [100, 100]
+
+
+def test_recorded_compromised_row_is_capped_with_the_default_configuration():
+    config = load_config()
+    row = first(lambda r: r["is_compromised"] and r["ioc_type"] == "domain")
+    _, [indicator] = parse([row], compromised_cap=config.compromised_cap)
+    assert indicator.confidence == min(row["confidence_level"], config.compromised_cap)
+
+
 def test_null_tags_are_accepted():
     row = first(lambda r: r["tags"] is None)
-    _, [indicator] = parse([row])
+    _, [indicator] = parse([dict(row, malware="win.example", malware_printable="Example")])
     assert indicator.labels == (row["threat_type"],)
 
 
-def test_missing_confidence_uses_the_source_default():
-    row = dict(ROWS[0], confidence_level=None)
-    _, [indicator] = parse([row])
-    assert indicator.confidence == ThreatFoxSource.default_confidence
-    source = ThreatFoxSource(auth_key="unused", default_confidence=30)
-    [indicator] = source.parse(json.dumps({"query_status": "ok", "data": [row]}).encode())
-    assert indicator.confidence == 30
+def test_missing_confidence_uses_the_configured_default():
+    row = dict(ROWS[0], confidence_level=None, is_compromised=False)
+    _, [indicator] = parse([row], default_confidence=DEFAULT)
+    assert indicator.confidence == DEFAULT
+    _, [unset] = parse([row])
+    assert unset.confidence is None
+
+
+def test_only_recent_mode_is_supported():
+    source = ThreatFoxSource(auth_key="unused")
+    assert source.modes == {Mode.RECENT}
+    with pytest.raises(SourceError, match="full mode"):
+        source.fetch(Mode.FULL)
+    with pytest.raises(SourceError, match="full mode"):
+        list(source.parse(FIXTURE.read_bytes(), Mode.FULL))
 
 
 def test_odd_tags_cost_the_tag_not_the_row():

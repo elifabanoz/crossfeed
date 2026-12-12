@@ -24,6 +24,7 @@ include = ["crossfeed*"]
 
 [tool.setuptools.package-data]
 "crossfeed.contract" = ["schemas/*.json"]
+"crossfeed.low" = ["defaults.toml"]
 
 [tool.ruff]
 line-length = 100

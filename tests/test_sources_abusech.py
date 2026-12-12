@@ -7,12 +7,14 @@ import pytest
 
 from crossfeed.cli import main
 from crossfeed.errors import FetchError, SourceError
+from crossfeed.low.config import load_config
 from crossfeed.low.sources import (
     REMOTE_SOURCES,
     JsonlSource,
     MalwareBazaarSource,
     ThreatFoxSource,
     UrlhausSource,
+    build_source,
 )
 from crossfeed.low.sources.abusech import AUTH_KEY_ENV, auth_key_from_env
 from crossfeed.low.sources.http import FetchPolicy
@@ -104,14 +106,15 @@ def test_unusable_keys_are_refused(value):
 
 def test_collect_writes_jsonl_that_pack_accepts(tmp_path, monkeypatch, capsys):
     raw = (FIXTURES / "threatfox" / "get_iocs.json").read_bytes()
-    monkeypatch.setattr(ThreatFoxSource, "fetch", lambda self: raw)
+    monkeypatch.setattr(ThreatFoxSource, "fetch_recent", lambda self: raw)
     out = tmp_path / "collected" / "threatfox.jsonl"
 
     assert main(["collect", "--source", "threatfox", "--out", str(out)]) == 0
     assert "threatfox: 24 indicators, 0 rows skipped" in capsys.readouterr().out
 
     reread = JsonlSource(out)
-    expected = list(ThreatFoxSource(auth_key="unused").parse(raw))
+    config = load_config()
+    expected = list(build_source(config.sources["threatfox"], config, auth_key="unused").parse(raw))
     assert list(reread.parse(reread.fetch())) == expected
     assert reread.skipped == 0
 

@@ -1,0 +1,56 @@
+# Low side defaults. A site file passed with --config overrides any key; unknown keys are an
+# error so that a typo does not silently fall back to a default.
+
+[low]
+stream = "ti"
+producer = "crossfeed-low"
+key = "keys/low.key"
+state_dir = "var/low"
+# One cycle collects from every source that is due, then sends at most one transfer.
+cycle_seconds = 900
+snapshot_every_seconds = 21600
+# An indicator is revoked after it was missing from this many consecutive full exports of
+# every full-mode source that reported it. Sources that only offer recent queries never revoke.
+revoke_after_missing = 3
+max_objects = 1000000
+max_payload_bytes = 67108864
+outbox_keep = 200
+
+[send]
+host = "127.0.0.1"
+port = 9500
+rounds = 3
+bytes_per_second = 10485760
+
+# Confidence values below are heuristics chosen by hand, not measurements. They apply only to
+# rows that carry no confidence of their own; tune them to how much each feed is trusted.
+[confidence]
+# Upper bound for domains and IP addresses a feed marks as compromised: they belong to
+# legitimate hosts, and blocking them hurts more than blocking an attacker's own host.
+compromised_cap = 30
+
+[sources.threatfox]
+enabled = false
+# ThreatFox sets confidence_level on nearly every row; this covers the rest.
+default_confidence = 50
+recent_every_seconds = 3600
+full_every_seconds = 0
+days = 1
+
+[sources.urlhaus]
+enabled = false
+# Reviewed reports of malware download URLs, but the URLs churn quickly and many sit on
+# shared hosting.
+default_confidence = 70
+recent_every_seconds = 3600
+full_every_seconds = 0
+limit = 1000
+
+[sources.malwarebazaar]
+enabled = false
+# A sample hash matches exactly one file submitted as malware, so false positives are rarer
+# than for URLs or addresses.
+default_confidence = 80
+recent_every_seconds = 3600
+full_every_seconds = 0
+selector = "100"

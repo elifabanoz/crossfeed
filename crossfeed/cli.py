@@ -10,8 +10,9 @@ from crossfeed.contract.keys import generate_key, key_id, load_private_key, writ
 from crossfeed.errors import CrossfeedError
 from crossfeed.high.intake import Intake
 from crossfeed.high.sinks import ArchiveSink, HashListSink
+from crossfeed.low.config import load_config
 from crossfeed.low.packager import Packager
-from crossfeed.low.sources import REMOTE_SOURCES, JsonlSource, to_jsonl_line
+from crossfeed.low.sources import REMOTE_SOURCES, JsonlSource, Mode, build_source, to_jsonl_line
 from crossfeed.statefile import write_atomic
 from crossfeed.stix import producer_identity, to_stix
 from crossfeed.transport import ChunkingOptions, Reassembler, chunk_transfer
@@ -30,8 +31,11 @@ def cmd_keygen(args: argparse.Namespace) -> int:
 
 
 def cmd_collect(args: argparse.Namespace) -> int:
-    source = REMOTE_SOURCES[args.source](default_confidence=args.default_confidence)
-    lines = [to_jsonl_line(indicator) for indicator in source.parse(source.fetch())]
+    config = load_config(args.config)
+    source = build_source(
+        config.sources[args.source], config, default_confidence=args.default_confidence
+    )
+    lines = [to_jsonl_line(indicator) for indicator in source.parse(source.fetch(Mode.RECENT))]
     write_atomic(args.out, b"".join(lines))
     print(f"{source.name}: {len(lines)} indicators, {source.skipped} rows skipped -> {args.out}")
     return 0
@@ -112,10 +116,11 @@ def build_parser() -> argparse.ArgumentParser:
     collect = commands.add_parser("collect", help="fetch a remote feed into a JSONL file")
     collect.add_argument("--source", choices=sorted(REMOTE_SOURCES), required=True)
     collect.add_argument("--out", type=Path, required=True)
+    collect.add_argument("--config", type=Path, help="site configuration (TOML)")
     collect.add_argument(
         "--default-confidence",
         type=int,
-        help="confidence for rows that carry none (default: per source)",
+        help="confidence for rows that carry none (default: from the configuration)",
     )
     collect.set_defaults(handler=cmd_collect)
 

@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from crossfeed.errors import SourceError
+from crossfeed.low.config import load_config
 from crossfeed.low.sources import UrlhausSource
 from crossfeed.stix import IndicatorType
 
@@ -12,19 +13,22 @@ FIXTURE = Path(__file__).parent / "fixtures" / "urlhaus" / "urls_recent.json"
 ROWS = json.loads(FIXTURE.read_bytes())["urls"]
 
 
+DEFAULT = load_config().sources["urlhaus"].default_confidence
+
+
 def parse(rows):
-    source = UrlhausSource(auth_key="unused")
+    source = UrlhausSource(auth_key="unused", default_confidence=DEFAULT)
     indicators = list(source.parse(json.dumps({"query_status": "ok", "urls": rows}).encode()))
     return source, indicators
 
 
 def test_recorded_response_parses_completely():
-    source = UrlhausSource(auth_key="unused")
+    source = UrlhausSource(auth_key="unused", default_confidence=DEFAULT)
     indicators = list(source.parse(FIXTURE.read_bytes()))
     assert source.skipped == 0
     assert len(indicators) == len(ROWS)
     assert all(i.type is IndicatorType.URL and i.source == "urlhaus" for i in indicators)
-    assert all(i.confidence == UrlhausSource.default_confidence for i in indicators)
+    assert all(i.confidence == DEFAULT for i in indicators)
 
 
 def test_threat_and_tags_become_labels():

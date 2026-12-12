@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from crossfeed.errors import FetchError, IndicatorError, SourceError
+from crossfeed.low.sources.base import Mode
 from crossfeed.low.sources.http import FetchPolicy, fetch
 from crossfeed.stix.indicator import MAX_LABEL_LENGTH, MAX_LABELS, MAX_NAME_LENGTH, Indicator
 
@@ -78,12 +79,16 @@ def load_rows(raw: bytes, list_key: str) -> list[Any]:
 
 
 class AbuseChSource:
-    """Fetch and parse skeleton; subclasses provide the request and the row mapping."""
+    """Fetch and parse skeleton; subclasses provide the request and the row mapping.
+
+    Only recent queries are implemented. The full exports are served only with the Auth-Key
+    in the URL path, which this code does not do.
+    """
 
     name: str
     host: str
     list_key: str
-    default_confidence: int
+    modes = frozenset({Mode.RECENT})
 
     def __init__(
         self,
@@ -97,8 +102,7 @@ class AbuseChSource:
             raise SourceError("default confidence must be between 0 and 100")
         # Resolved lazily so that parse() works on recorded responses without a key.
         self._auth_key = auth_key
-        if default_confidence is not None:
-            self.default_confidence = default_confidence
+        self.default_confidence = default_confidence
         self.policy = policy or FetchPolicy(allowed_hosts=frozenset({self.host}))
         self.opener = opener
         self.skipped = 0
@@ -119,13 +123,22 @@ class AbuseChSource:
                 ) from None
             raise
 
-    def fetch(self) -> bytes:
+    def check_mode(self, mode: Mode) -> None:
+        if mode not in self.modes:
+            raise SourceError(f"{self.name} cannot be read in {mode} mode")
+
+    def fetch(self, mode: Mode = Mode.RECENT) -> bytes:
+        self.check_mode(mode)
+        return self.fetch_recent()
+
+    def fetch_recent(self) -> bytes:
         raise NotImplementedError
 
     def convert(self, row: Mapping[str, Any]) -> Indicator:
         raise NotImplementedError
 
-    def parse(self, raw: bytes) -> Iterator[Indicator]:
+    def parse(self, raw: bytes, mode: Mode = Mode.RECENT) -> Iterator[Indicator]:
+        self.check_mode(mode)
         for number, row in enumerate(load_rows(raw, self.list_key), start=1):
             try:
                 if not isinstance(row, dict):

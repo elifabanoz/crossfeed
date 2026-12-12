@@ -1,0 +1,47 @@
+# Low side configuration
+
+The low side reads a TOML file. Every key has a default in
+[`crossfeed/low/defaults.toml`](../crossfeed/low/defaults.toml); a site file passed with
+`--config` overrides single keys and leaves the rest alone. Unknown keys, wrong types and
+out-of-range values are errors, so a typo never falls back to a default without notice.
+
+```toml
+[low]
+key = "/etc/crossfeed/low.key"
+state_dir = "/var/lib/crossfeed"
+
+[send]
+host = "192.0.2.10"
+
+[sources.threatfox]
+enabled = true
+
+[files.curated]
+path = "/etc/crossfeed/curated.jsonl"
+full_every_seconds = 900
+```
+
+## Sources and read modes
+
+A source is read in one of two modes:
+
+- **recent**: what the feed added lately. A recent read adds and updates indicators but never
+  revokes one: an indicator that drops out of the window may still be served by the feed.
+- **full**: everything the feed still serves. An indicator is revoked once it was missing from
+  `revoke_after_missing` consecutive full reads of every full-mode source that reported it.
+
+Each source declares the modes it supports, and the configuration schedules them with
+`recent_every_seconds` and `full_every_seconds` (0 turns a mode off). The abuse.ch sources
+support recent reads only. Their full exports are served only with the Auth-Key in the URL
+path, which crossfeed does not do, so these sources never cause a revocation. A local JSONL
+file under `[files.<name>]` is a complete list maintained by hand and is read in full mode.
+
+## Confidence
+
+`default_confidence` applies only to rows that carry no confidence of their own. The packaged
+values (ThreatFox 50, URLhaus 70, MalwareBazaar 80) are heuristics chosen by hand, not
+measurements; set them to how much each feed is trusted at your site.
+
+`[confidence] compromised_cap` (default 30) bounds the confidence of domains and IP
+addresses that a feed marks as compromised. Those belong to legitimate hosts that were taken
+over, and blocking them costs more than blocking infrastructure an attacker set up.

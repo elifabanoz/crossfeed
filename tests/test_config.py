@@ -1,0 +1,95 @@
+from pathlib import Path
+
+import pytest
+
+from crossfeed.low.config import ConfigError, load_config
+from crossfeed.low.sources import JsonlSource, ThreatFoxSource, build_source
+
+
+def write(tmp_path, text):
+    path = tmp_path / "site.toml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_packaged_defaults_load():
+    config = load_config()
+    assert config.compromised_cap == 30
+    assert {name: s.default_confidence for name, s in config.sources.items()} == {
+        "threatfox": 50,
+        "urlhaus": 70,
+        "malwarebazaar": 80,
+    }
+    assert not any(s.enabled for s in config.sources.values())
+
+
+def test_site_file_overrides_single_keys(tmp_path):
+    config = load_config(
+        write(
+            tmp_path,
+            """
+            [low]
+            stream = "lab"
+            [sources.urlhaus]
+            enabled = true
+            default_confidence = 40
+            """,
+        )
+    )
+    assert config.stream == "lab"
+    assert config.producer == "crossfeed-low"
+    urlhaus = config.sources["urlhaus"]
+    assert (urlhaus.enabled, urlhaus.default_confidence, urlhaus.options) == (
+        True,
+        40,
+        {"limit": 1000},
+    )
+
+
+def test_local_files_default_to_enabled_full_reads(tmp_path):
+    config = load_config(
+        write(tmp_path, '[files.curated]\npath = "lists/curated.jsonl"\nfull_every_seconds = 600\n')
+    )
+    curated = config.sources["curated"]
+    assert (curated.kind, curated.enabled, curated.full_every_seconds) == ("jsonl", True, 600)
+    assert curated.default_confidence is None
+    source = build_source(curated, config)
+    assert isinstance(source, JsonlSource)
+    assert source.path == Path("lists/curated.jsonl")
+
+
+def test_threatfox_gets_the_compromised_cap(tmp_path):
+    config = load_config(write(tmp_path, "[confidence]\ncompromised_cap = 10\n"))
+    source = build_source(config.sources["threatfox"], config)
+    assert isinstance(source, ThreatFoxSource)
+    assert (source.compromised_cap, source.default_confidence) == (10, 50)
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("[low]\nstreem = 'x'\n", "unknown key low.streem"),
+        ("[sources.otx]\nenabled = true\n", "unknown source sources.otx"),
+        ("[surprise]\n", "unknown key config.surprise"),
+        ("[low]\ncycle_seconds = '900'\n", "low.cycle_seconds must be an integer"),
+        ("[low]\ncycle_seconds = true\n", "low.cycle_seconds must be an integer"),
+        ("[low]\ncycle_seconds = 0\n", "low.cycle_seconds must be at least 1"),
+        ("[send]\nport = 70000\n", "send.port must be 1 to 65535"),
+        ("[confidence]\ncompromised_cap = 101\n", "compromised_cap must be 0 to 100"),
+        ("[sources.urlhaus]\ndefault_confidence = -5\n", "must be 0 to 100"),
+        ("[sources.urlhaus]\nenabled = true\nrecent_every_seconds = 0\n", "neither recent"),
+        ("[sources.urlhaus]\nlimit = 'all'\n", "sources.urlhaus.limit must be an integer"),
+        ("low = 3\n", "low must be a table"),
+        ("[files.curated]\nfull_every_seconds = 60\n", "missing key files.curated.path"),
+        ("[files.urlhaus]\npath = 'x'\nfull_every_seconds = 60\n", "same name"),
+        ("[low\n", "site.toml"),
+    ],
+)
+def test_invalid_settings_are_rejected(tmp_path, text, message):
+    with pytest.raises(ConfigError, match=message):
+        load_config(write(tmp_path, text))
+
+
+def test_missing_file_is_reported(tmp_path):
+    with pytest.raises(ConfigError, match="cannot read"):
+        load_config(tmp_path / "absent.toml")

@@ -12,21 +12,29 @@ from datetime import datetime
 from pathlib import Path
 
 from crossfeed.errors import IndicatorError
+from crossfeed.low.sources.base import Mode
 from crossfeed.stix.indicator import Indicator
 
 log = logging.getLogger(__name__)
 
 
 class JsonlSource:
-    def __init__(self, path: Path, name: str = "local") -> None:
+    """A local file is a complete list: whatever is not in it any more was taken out."""
+
+    modes = frozenset({Mode.FULL})
+
+    def __init__(
+        self, path: Path, name: str = "local", default_confidence: int | None = None
+    ) -> None:
         self.path = path
         self.name = name
+        self.default_confidence = default_confidence
         self.skipped = 0
 
-    def fetch(self) -> bytes:
+    def fetch(self, mode: Mode = Mode.FULL) -> bytes:
         return self.path.read_bytes()
 
-    def parse(self, raw: bytes) -> Iterator[Indicator]:
+    def parse(self, raw: bytes, mode: Mode = Mode.FULL) -> Iterator[Indicator]:
         for number, line in enumerate(raw.decode("utf-8").splitlines(), start=1):
             if not line.strip() or line.lstrip().startswith("#"):
                 continue
@@ -39,7 +47,7 @@ class JsonlSource:
                     source=row.get("source", self.name),
                     first_seen=datetime.fromisoformat(first_seen) if first_seen else None,
                     malware_family=row.get("malware_family"),
-                    confidence=row.get("confidence"),
+                    confidence=row.get("confidence", self.default_confidence),
                     labels=row.get("labels", ()),
                     revoked=row.get("revoked", False),
                 )
