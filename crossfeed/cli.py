@@ -1,18 +1,22 @@
 import argparse
 import json
 import logging
+import signal
 import sys
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
-from crossfeed.contract import Kind, TrustStore, decode_payload, open_envelope
+from crossfeed.contract import Kind, Transfer, TrustStore, decode_payload, open_envelope
 from crossfeed.contract.keys import generate_key, key_id, load_private_key, write_keypair
 from crossfeed.errors import CrossfeedError
 from crossfeed.high.intake import Intake
 from crossfeed.high.sinks import ArchiveSink, HashListSink
-from crossfeed.low.config import load_config
+from crossfeed.low.config import ConfigError, LowConfig, load_config
 from crossfeed.low.packager import Packager
+from crossfeed.low.scheduler import LowRunner
 from crossfeed.low.sources import REMOTE_SOURCES, JsonlSource, Mode, build_source, to_jsonl_line
+from crossfeed.low.store import Store
 from crossfeed.statefile import write_atomic
 from crossfeed.stix import producer_identity, to_stix
 from crossfeed.transport import ChunkingOptions, Reassembler, chunk_transfer
@@ -38,6 +42,43 @@ def cmd_collect(args: argparse.Namespace) -> int:
     lines = [to_jsonl_line(indicator) for indicator in source.parse(source.fetch(Mode.RECENT))]
     write_atomic(args.out, b"".join(lines))
     print(f"{source.name}: {len(lines)} indicators, {source.skipped} rows skipped -> {args.out}")
+    return 0
+
+
+def udp_sender(config: LowConfig):
+    def send(transfer: Transfer) -> None:
+        frames = chunk_transfer(transfer.envelope, transfer.payload, ChunkingOptions())
+        options = SendOptions(
+            config.send.host,
+            config.send.port,
+            rounds=config.send.rounds,
+            bytes_per_second=config.send.bytes_per_second,
+        )
+        log.info("sent %d frames", send_frames(frames, options))
+
+    return send
+
+
+def cmd_run_low(args: argparse.Namespace) -> int:
+    config = load_config(args.config)
+    sources = [(s, build_source(s, config)) for s in config.sources.values() if s.enabled]
+    if not sources:
+        raise ConfigError("no source is enabled; enable one under [sources] or [files]")
+    packager = Packager(
+        config.stream,
+        config.producer,
+        load_private_key(config.key),
+        config.state_dir / "state.json",
+    )
+    with Store(config.state_dir / "store.sqlite3", config.max_objects) as store:
+        runner = LowRunner(config, sources, store, packager, udp_sender(config))
+        if args.once:
+            runner.run_once()
+            return 0
+        stop = threading.Event()
+        for number in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(number, lambda *_: stop.set())
+        runner.run_forever(stop)
     return 0
 
 
@@ -123,6 +164,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="confidence for rows that carry none (default: from the configuration)",
     )
     collect.set_defaults(handler=cmd_collect)
+
+    run_low = commands.add_parser("run-low", help="collect, store, package and send in a loop")
+    run_low.add_argument("--config", type=Path, help="site configuration (TOML)")
+    run_low.add_argument("--once", action="store_true", help="run a single cycle and exit")
+    run_low.set_defaults(handler=cmd_run_low)
 
     pack = commands.add_parser("pack", help="build a signed transfer from a JSONL file")
     pack.add_argument("--input", type=Path, required=True)

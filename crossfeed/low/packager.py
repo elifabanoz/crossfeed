@@ -13,8 +13,13 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from crossfeed import __version__
 from crossfeed.contract import Encoding, Kind, Manifest, Payload, Transfer, encode_payload, seal
 from crossfeed.contract.manifest import format_time
+from crossfeed.errors import CrossfeedError
 from crossfeed.statefile import read_state, write_state
 from crossfeed.stix.normalize import NAMESPACE
+
+
+class TransferTooLarge(CrossfeedError):
+    """The encoded payload exceeds the configured size limit."""
 
 
 @dataclass
@@ -56,7 +61,12 @@ class Packager:
         self.encoding = encoding
         self.clock = clock
 
-    def build(self, objects: Sequence[dict[str, Any]], kind: Kind) -> Transfer:
+    def build(
+        self,
+        objects: Sequence[dict[str, Any]],
+        kind: Kind,
+        max_payload_bytes: int | None = None,
+    ) -> Transfer:
         state = ProducerState.load(self.state_path)
         if kind is Kind.DELTA and state.sequence == 0:
             raise ValueError("the first transfer of an epoch must be a snapshot")
@@ -67,6 +77,12 @@ class Packager:
             "objects": list(objects),
         }
         payload = encode_payload(bundle, self.encoding)
+        # Checked before the sequence is persisted: a number that is issued but never sent
+        # would leave the receiver waiting on a gap until the next snapshot.
+        if max_payload_bytes is not None and len(payload) > max_payload_bytes:
+            raise TransferTooLarge(
+                f"{kind} payload is {len(payload)} bytes, limit is {max_payload_bytes}"
+            )
         manifest = Manifest(
             stream=self.stream,
             epoch=state.epoch,

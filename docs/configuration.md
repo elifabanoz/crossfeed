@@ -45,3 +45,15 @@ measurements; set them to how much each feed is trusted at your site.
 `[confidence] compromised_cap` (default 30) bounds the confidence of domains and IP
 addresses that a feed marks as compromised. Those belong to legitimate hosts that were taken
 over, and blocking them costs more than blocking infrastructure an attacker set up.
+
+## Loop and limits
+
+`run-low` wakes every `cycle_seconds`, reads the sources that are due, and sends at most one
+transfer: a snapshot when the epoch has none yet or the last one is older than
+`snapshot_every_seconds`, otherwise a delta with what changed, or nothing. State lives in
+`state_dir`: `store.sqlite3` (indicators, sightings, sent transfers), `state.json` (stream
+position) and `outbox/` (the newest `outbox_keep` transfers).
+
+The store holds at most `max_objects` indicators; new ones beyond that are refused and
+logged. A transfer whose encoded payload exceeds `max_payload_bytes` is not built, and no
+sequence number is spent on it.

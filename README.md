@@ -62,6 +62,14 @@ Sources are `threatfox` (IOCs first seen in the last day), `urlhaus` (URLs added
 three days) and `malwarebazaar` (the latest 100 samples). Rows without a confidence get a
 per-source default from the configuration file, see [docs/configuration.md](docs/configuration.md).
 
+`run-low` runs the whole low side in a loop: it reads the due sources into a SQLite store,
+sends a snapshot every six hours and a delta when something changed, and writes every transfer
+to `var/low/outbox/` as well. Sources, schedules and limits come from a TOML file:
+
+```bash
+crossfeed run-low --config low.toml          # add --once to run a single cycle
+```
+
 To simulate the diode with containers (the high side has no outbound route at all), see
 [deploy/README.md](deploy/README.md).
 
@@ -72,9 +80,9 @@ crossfeed/
   contract/    manifest and envelope schemas, canonical JSON, signing, ordering rules
   stix/        indicator model, value normalization, STIX 2.1 mapping
   transport/   frame format, XOR parity, chunking, bounded reassembly, UDP
-  low/         packager and feed sources
+  low/         feed sources, configuration, indicator store, packager, scheduler
   high/        intake (verify, order, apply) and sinks
-docs/          architecture, wire protocol, threat model, decision records
+docs/          architecture, wire protocol, configuration, threat model, decision records
 deploy/        container setup that simulates a one-way link
 tests/         unit tests and a loopback end-to-end test
 ```
@@ -82,15 +90,14 @@ tests/         unit tests and a loopback end-to-end test
 ## Status
 
 Working: the contract, transport, ordering and the hash list output, feed sources for
-ThreatFox, URLhaus and MalwareBazaar, and an end-to-end path from a feed or a local JSONL file
-to the high side.
+ThreatFox, URLhaus and MalwareBazaar, and a low-side loop with an indicator store, deltas,
+periodic snapshots and revocation from full reads ([ADR 5](docs/adr/0005-revocation-only-from-full-reads.md)).
 
 Next:
 
-1. Low-side indicator store that computes deltas and schedules periodic snapshots
-2. Read-only TAXII 2.1 server on the high side, backed by the archive
-3. Pending deltas spooled to disk instead of memory
-4. Metrics (frames, recoveries, gaps, rejected transfers) for both sides
+1. Read-only TAXII 2.1 server on the high side, backed by the archive
+2. Pending deltas spooled to disk instead of memory
+3. Metrics (frames, recoveries, gaps, rejected transfers) for both sides
 
 ## Development
 
