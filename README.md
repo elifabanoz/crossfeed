@@ -40,7 +40,7 @@ that arrive early, and ignores replays. Background is in [docs/architecture.md](
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-pip install -e '.[dev]'
+pip install -e '.[dev,taxii]'
 
 crossfeed keygen --out keys --name low
 crossfeed pack --input examples/indicators.sample.jsonl --key keys/low.key
@@ -122,6 +122,14 @@ Next:
 ```bash
 ruff check . && ruff format --check . && python -m pytest -q
 ```
+
+## Data sources
+
+ThreatFox, URLhaus and MalwareBazaar are run by abuse.ch; the indicators belong to abuse.ch
+and the people who report them, and crossfeed fetches them with the operator's own Auth-Key.
+Using the data is subject to the
+[abuse.ch terms of use](https://abuse.ch/terms-of-use/): free under fair-use limits for
+not-for-profit purposes, while commercial use may need a paid subscription.
 
 ## License
 
