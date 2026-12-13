@@ -3,17 +3,15 @@ import os
 from pathlib import Path
 
 import pytest
+
+# Not skipped when missing: the taxii extra is part of every test run (CI installs it).
+from fastapi.testclient import TestClient
 from test_taxii_index import A, B, C, Index, indicator
 
-pytest.importorskip("fastapi")
-pytest.importorskip("httpx")
-
-from fastapi.testclient import TestClient  # noqa: E402
-
-from crossfeed.cli import main  # noqa: E402
-from crossfeed.high.allowlist import AllowList  # noqa: E402
-from crossfeed.high.taxii.app import COLLECTION_ID, MAX_MATCH_VALUES, STIX, TAXII, create_app  # noqa: E402
-from crossfeed.high.taxii.config import (  # noqa: E402
+from crossfeed.cli import main
+from crossfeed.high.allowlist import AllowList
+from crossfeed.high.taxii.app import COLLECTION_ID, MAX_MATCH_VALUES, STIX, TAXII, create_app
+from crossfeed.high.taxii.config import (
     Authenticator,
     TaxiiConfig,
     TaxiiConfigError,
@@ -22,9 +20,9 @@ from crossfeed.high.taxii.config import (  # noqa: E402
     hash_token,
     load_taxii_config,
 )
-from crossfeed.high.taxii.index import parse_taxii_time  # noqa: E402
-from crossfeed.stix import IndicatorType  # noqa: E402
-from crossfeed.stix.normalize import indicator_id  # noqa: E402
+from crossfeed.high.taxii.index import parse_taxii_time
+from crossfeed.stix import IndicatorType
+from crossfeed.stix.normalize import indicator_id
 
 TOKEN = "test-token-not-a-secret"
 # A fixed salt keeps the hash stable; scrypt still runs for every check.
