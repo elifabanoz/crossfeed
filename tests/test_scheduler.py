@@ -26,6 +26,8 @@ from crossfeed.low.store import Store, StoreError
 from crossfeed.low.streams import Stream, shard_of, stream_name
 from crossfeed.stix import Indicator, IndicatorType, source_identity
 from crossfeed.stix.normalize import indicator_id
+from crossfeed.transport.chunker import transfer_id
+from crossfeed.transport.reassembly import Assembled
 
 CYCLE = timedelta(minutes=15)
 
@@ -671,3 +673,120 @@ def test_delta_log_keeps_the_newest_lines_within_its_limit(tmp_path):
     kept = path.read_bytes()
     assert kept.endswith(lines[-1])
     assert kept in b"".join(lines)  # whole lines, newest last, nothing reordered
+
+
+@pytest.fixture
+def lossy(lab, tmp_path, trust):
+    """A runner whose link drops chosen transfers; the carousel repeats into the same intake."""
+    hashes = HashListSink(tmp_path / "lossy" / "hashes.txt")
+    intake = Intake(trust, tmp_path / "lossy" / "state.json", [hashes])
+    drop = set()
+    verdicts = []
+    repeated = []
+
+    def deliver(envelope, payload):
+        outcome = intake.handle(Assembled(transfer_id(envelope), envelope, payload, 0))
+        verdicts.append(outcome.verdict)
+
+    def send(transfer):
+        if transfer.manifest.sequence not in drop:
+            deliver(transfer.envelope, transfer.payload)
+        return 1000
+
+    def repeat(envelope, payload):
+        repeated.append(envelope)
+        deliver(envelope, payload)
+        return 100
+
+    feed = RecentFeed("a" * 64)
+    config = dataclasses.replace(lab.config, send=dataclasses.replace(lab.config.send, carousel=2))
+    settings = dataclasses.replace(
+        load_config().sources["urlhaus"],
+        name=feed.name,
+        enabled=True,
+        recent_every_seconds=900,
+        full_every_seconds=0,
+        shards=1,
+    )
+    store = Store(config.state_dir / "store.sqlite3", config.max_objects, durable=False)
+    runner = LowRunner(config, [(settings, feed)], store, lab.key, send, lab.clock, repeat)
+    yield SimpleNamespace(
+        runner=runner,
+        feed=feed,
+        drop=drop,
+        hashes=hashes,
+        verdicts=verdicts,
+        repeated=repeated,
+        clock=lab.clock,
+    )
+    store.close()
+
+
+def test_the_carousel_repairs_a_lost_delta_without_waiting_for_a_snapshot(lossy):
+    lossy.runner.run_once()  # snapshot, sequence 1
+    lossy.drop.add(2)
+    lossy.feed.window.append("b" * 64)
+    lossy.clock.advance()
+    [lost] = lossy.runner.run_once()
+    assert lost.manifest.sequence == 2 and lossy.hashes.current() == {"a" * 64}
+    assert lossy.repeated == []  # a delta is repeated from the next cycle on
+
+    lossy.feed.window.append("c" * 64)
+    lossy.clock.advance()
+    [newer] = lossy.runner.run_once()
+    # Delta 3 arrives first and waits; the repeat of 2 then lets both through.
+    assert newer.manifest.kind is Kind.DELTA and len(lossy.repeated) == 1
+    assert lossy.verdicts[-2:] == [Verdict.GAP, Verdict.APPLY]
+    assert lossy.hashes.current() == {"a" * 64, "b" * 64, "c" * 64}
+
+
+def test_the_carousel_repeats_only_the_last_deltas_since_the_snapshot(lossy):
+    lossy.runner.run_once()
+    for value in "bcd":
+        lossy.feed.window.append(value * 64)
+        lossy.clock.advance()
+        lossy.runner.run_once()
+    lossy.repeated.clear()
+    lossy.clock.advance()
+    assert lossy.runner.run_once() == []  # nothing new, the carousel still turns
+    # carousel = 2: deltas 3 and 4, oldest first; the receiver already has both.
+    sequences = [json.loads(e)["manifest"]["sequence"] for e in lossy.repeated]
+    assert sequences == [3, 4]
+    # A real receiver drops both before verifying them again (already completed).
+    assert lossy.verdicts[-2:] == [Verdict.STALE, Verdict.DUPLICATE]
+    link = json.loads((lossy.runner.config.state_dir / "metrics.json").read_text())["link"]
+    assert link["last_cycle"] == {
+        "transfers": 0,
+        "transfer_bytes": 0,
+        "carousel_transfers": 2,
+        "carousel_bytes": 200,
+    }
+    assert link["total"]["transfers"] == 4 and link["total"]["transfer_bytes"] == 4000
+
+
+def test_a_snapshot_empties_the_carousel_and_is_never_repeated(lossy):
+    lossy.runner.run_once()
+    lossy.feed.window.append("b" * 64)
+    lossy.clock.advance()
+    lossy.runner.run_once()
+    lossy.repeated.clear()
+    lossy.clock.advance(timedelta(hours=7))  # past the snapshot interval
+    [snapshot] = lossy.runner.run_once()
+    assert snapshot.manifest.kind is Kind.SNAPSHOT
+    assert lossy.repeated == []  # the delta before it is covered by it
+    lossy.clock.advance()
+    lossy.runner.run_once()
+    assert lossy.repeated == []
+
+
+def test_a_transfer_missing_from_the_outbox_is_skipped(lossy, caplog):
+    lossy.runner.run_once()
+    lossy.feed.window.append("b" * 64)
+    lossy.clock.advance()
+    [delta] = lossy.runner.run_once()
+    for path in (lossy.runner.outbox).glob("*-000000000002.*"):
+        path.unlink()
+    lossy.clock.advance()
+    with caplog.at_level(logging.WARNING):
+        lossy.runner.run_once()
+    assert "cannot repeat" in caplog.text and lossy.repeated == []

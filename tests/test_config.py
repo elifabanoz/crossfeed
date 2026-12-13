@@ -92,6 +92,16 @@ def test_threatfox_gets_the_compromised_cap(tmp_path):
         ("[low]\ncycle_seconds = true\n", "low.cycle_seconds must be an integer"),
         ("[low]\ncycle_seconds = 0\n", "low.cycle_seconds must be at least 1"),
         ("[send]\nport = 70000\n", "send.port must be 1 to 65535"),
+        ("[send]\ncarousel = -1\n", "send.carousel must be 0 to 64"),
+        ("[send]\ncarousel = 65\n", "send.carousel must be 0 to 64"),
+        ("[low]\noutbox_keep = 4\n[send]\ncarousel = 8\n", "must not exceed low.outbox_keep"),
+        ("[send]\nspread_offsets_seconds = 30\n", "spread_offsets_seconds must be a list"),
+        ("[send]\nspread_offsets_seconds = []\n", "must list 1 to 100 rounds"),
+        ("[send]\nspread_offsets_seconds = [30, 60]\n", "must start at 0"),
+        ("[send]\nspread_offsets_seconds = [0, 60, 30]\n", "never go down"),
+        ("[send]\nspread_offsets_seconds = [0, 1.5]\n", "must hold integers"),
+        ("[send]\nspread_offsets_seconds = [0, 900]\n", "less than 900 s apart"),
+        ("[send]\nspread_below_bytes = -1\n", "spread_below_bytes must be at least 0"),
         ("[confidence]\ncompromised_cap = 101\n", "compromised_cap must be 0 to 100"),
         ("[sources.urlhaus]\ndefault_confidence = -5\n", "must be 0 to 100"),
         (
@@ -121,3 +131,12 @@ def test_invalid_settings_are_rejected(tmp_path, text, message):
 def test_missing_file_is_reported(tmp_path):
     with pytest.raises(ConfigError, match="cannot read"):
         load_config(tmp_path / "absent.toml")
+
+
+def test_send_defaults_spread_small_transfers_and_turn_the_carousel(tmp_path):
+    send = load_config().send
+    assert (send.spread_below_bytes, send.spread_offsets_seconds) == (65536, (0, 30, 300))
+    assert send.carousel == 8
+    text = "[send]\ncarousel = 0\nspread_offsets_seconds = [0, 60, 600, 1200]\n"
+    send = load_config(write(tmp_path, text)).send
+    assert send.carousel == 0 and send.spread_offsets_seconds == (0, 60, 600, 1200)

@@ -24,7 +24,7 @@
 | Memory or disk exhaustion on the high side          | caps on transfers in flight, transfer size, partial lifetime, decoded size; waiting deltas are spooled to disk with a count per stream and a byte total |
 | Compression bomb                                    | gzip decoded in chunks against a hard limit                                                     |
 | Malformed JSON or STIX causing parser issues        | schema validation of envelope and manifest; payload parsed only after its digest matched       |
-| Packet loss and reordering                          | parity, rounds, snapshots, gap buffering                                                        |
+| Packet loss and reordering                          | parity, rounds (minutes apart for small transfers), a carousel of recent deltas, snapshots, gap buffering |
 | Feed endpoint or network path serves hostile responses | HTTPS to an allow-listed host per source, no redirects, timeouts and a download deadline, caps on received and decompressed bytes, rows that fail validation are skipped and counted |
 | Feed credential leaks                               | Auth-Key read from the environment; query APIs get it as a header. Export downloads need it in the URL path: the URL is built only when the request is sent, shown as `<redacted>` in logs, errors and reprs, redirects are refused, and over HTTPS the path is not visible to proxies that do not intercept TLS |
 | Snapshot outgrows what the receiver will decode   | one stream per source and shard keeps each snapshot small (ADR 7); the low side refuses to build a transfer over the limit, spends no sequence on it, and warns at 75 % |

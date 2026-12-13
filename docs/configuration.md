@@ -129,3 +129,40 @@ so per stream. A transfer that decodes to more than 75 % of `max_decoded_bytes` 
 a warning, and its stream is listed under `near_limit` in `metrics.json`; raise the source's
 `shards` before its snapshots stop fitting. A snapshot that cannot be built is reported the
 same way and retried every cycle.
+
+## Sending
+
+`[send]` sets where transfers go (`host`, `port`), the line rate the sender stays under
+(`bytes_per_second`, 0 for no limit) and how each transfer is repeated. Nothing here is part of
+the wire contract: the receiver takes frames in any order and at any time, and drops copies of
+what it already has.
+
+- **Rounds.** A transfer of `spread_below_bytes` (64 KiB) or more, typically a snapshot, goes
+  out `rounds` times (3), back to back, half a second apart. A smaller one, typically a delta,
+  goes out once at each of `spread_offsets_seconds` after it is built (`[0, 30, 300]`). A
+  delta is a handful of datagrams. Any outage longer than half a second, of the link or of the
+  receiver, would take all its rounds if they were back to back; it rarely spans rounds
+  minutes apart. Consecutive offsets must be less than 900 s apart, the time the receiver
+  keeps a partial transfer, so that rounds can still complete each other's parity groups. All
+  rounds share one sending thread and the line rate, so a small transfer's later round waits
+  while a snapshot is on the wire. On SIGINT or SIGTERM, rounds still waiting are sent at
+  once. With `--once`, `run-low` waits for them, up to the last offset.
+- **Carousel.** Every cycle, each stream also sends its last `carousel` deltas (8) since its
+  latest snapshot once more, read back from the outbox. A receiver that lost one of them
+  applies the copy, and the deltas waiting behind it go through with it. Without the copy, the
+  stream would stay behind until its next snapshot. A receiver that already has a delta drops
+  the copy as soon as it recognises the transfer, before verifying it again. Snapshots are
+  never repeated. `carousel` may not exceed `outbox_keep`; 0 turns the carousel off. The cost
+  is one round of up to `carousel` small transfers per stream and cycle; `metrics.json` reports
+  it under `link`:
+
+  | field | meaning |
+  |---|---|
+  | `since` | when the counts started (the process start) |
+  | `total`, `last_cycle` | `transfers` and `transfer_bytes` for new transfers, `carousel_transfers` and `carousel_bytes` for repeats; bytes are datagram bytes over all rounds |
+
+  A delta stays in the carousel for at least `carousel` delta-sending cycles. Losing a delta
+  then costs one cycle (15 minutes by default) instead of up to a snapshot interval, as long
+  as one copy arrives. A receiver that was down for longer, or missed a snapshot, still waits
+  for the stream's next snapshot. [benchmarks/README.md](../benchmarks/README.md) weighs both
+  sides.

@@ -31,7 +31,13 @@ from crossfeed.low.store import Store
 from crossfeed.statefile import write_atomic
 from crossfeed.stix import source_identity, to_stix
 from crossfeed.transport import ChunkingOptions, Reassembler, chunk_transfer
-from crossfeed.transport.udp import SendOptions, SocketStats, receive_forever, send_frames
+from crossfeed.transport.udp import (
+    RoundScheduler,
+    SendOptions,
+    SocketStats,
+    receive_forever,
+    send_frames,
+)
 
 log = logging.getLogger("crossfeed")
 
@@ -56,18 +62,12 @@ def cmd_collect(args: argparse.Namespace) -> int:
     return 0
 
 
-def udp_sender(config: LowConfig):
-    def send(transfer: Transfer) -> None:
-        frames = chunk_transfer(transfer.envelope, transfer.payload, ChunkingOptions())
-        options = SendOptions(
-            config.send.host,
-            config.send.port,
-            rounds=config.send.rounds,
-            bytes_per_second=config.send.bytes_per_second,
-        )
-        log.info("sent %d frames", send_frames(frames, options))
-
-    return send
+def udp_sender(config: LowConfig) -> RoundScheduler:
+    send = config.send
+    options = SendOptions(
+        send.host, send.port, rounds=send.rounds, bytes_per_second=send.bytes_per_second
+    )
+    return RoundScheduler(options, send.spread_below_bytes, send.spread_offsets_seconds)
 
 
 def cmd_run_low(args: argparse.Namespace) -> int:
@@ -76,15 +76,33 @@ def cmd_run_low(args: argparse.Namespace) -> int:
     if not sources:
         raise ConfigError("no source is enabled; enable one under [sources] or [files]")
     key = load_private_key(config.key)
+    sender = udp_sender(config)
+
+    def send(transfer: Transfer) -> int:
+        frames = chunk_transfer(transfer.envelope, transfer.payload, ChunkingOptions())
+        return sender.send(frames, len(transfer.payload))
+
+    def repeat(envelope: bytes, payload: bytes) -> int:
+        return sender.repeat(chunk_transfer(envelope, payload, ChunkingOptions()))
+
     with Store(config.state_dir / "store.sqlite3", config.max_objects) as store:
-        runner = LowRunner(config, sources, store, key, udp_sender(config))
+        runner = LowRunner(config, sources, store, key, send, repeat=repeat)
         if args.once:
             runner.run_once()
+            later = sender.last_due_in()
+            if later:
+                # A small transfer's later rounds are what protects it from an outage.
+                log.info("waiting %.0f s for %d scheduled rounds", later, sender.waiting)
+            sender.close(wait=True)
             return 0
         stop = threading.Event()
         for number in (signal.SIGINT, signal.SIGTERM):
             signal.signal(number, lambda *_: stop.set())
-        runner.run_forever(stop)
+        try:
+            runner.run_forever(stop)
+        finally:
+            # Rounds still waiting go out now rather than never.
+            sender.close(wait=False)
     return 0
 
 

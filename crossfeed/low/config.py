@@ -29,6 +29,9 @@ class SendConfig:
     port: int
     rounds: int
     bytes_per_second: int
+    spread_below_bytes: int = 0
+    spread_offsets_seconds: tuple[int, ...] = (0,)
+    carousel: int = 0
 
 
 @dataclass(frozen=True)
@@ -62,13 +65,24 @@ class LowConfig:
     sources: dict[str, SourceConfig]
 
 
+# Deltas of a stream repeated in every cycle, at most.
+MAX_CAROUSEL = 64
+# How long the receiver's reassembler keeps a partial transfer after its last frame.
+RECEIVER_PARTIAL_SECONDS = 900
+
 # Remote source name -> its source-specific option keys and their types.
 REMOTE_OPTIONS = {
     "threatfox": {"days": int},
     "urlhaus": {"limit": int},
     "malwarebazaar": {"selector": str},
 }
-TYPE_NAMES = {dict: "a table", str: "a string", int: "an integer", bool: "true or false"}
+TYPE_NAMES = {
+    dict: "a table",
+    str: "a string",
+    int: "an integer",
+    bool: "true or false",
+    list: "a list",
+}
 SOURCE_KEYS = {
     "enabled": bool,
     "default_confidence": int,
@@ -130,6 +144,22 @@ def check_range(where: str, value: int, low: int, high: int | None = None) -> in
         bound = f"{low} to {high}" if high is not None else f"at least {low}"
         raise ConfigError(f"{where} must be {bound}")
     return value
+
+
+def spread_offsets(value: list[Any]) -> tuple[int, ...]:
+    """Check the send times of a small transfer's rounds, in seconds after the first."""
+    where = "send.spread_offsets_seconds"
+    if not 1 <= len(value) <= 100:
+        raise ConfigError(f"{where} must list 1 to 100 rounds")
+    if any(not isinstance(v, int) or isinstance(v, bool) for v in value):
+        raise ConfigError(f"{where} must hold integers")
+    if value[0] != 0 or any(b < a for a, b in zip(value, value[1:], strict=False)):
+        raise ConfigError(f"{where} must start at 0 and never go down")
+    # The receiver keeps a partial transfer for 15 minutes after its last frame; rounds
+    # further apart could not complete each other's groups.
+    if any(b - a >= RECEIVER_PARTIAL_SECONDS for a, b in zip(value, value[1:], strict=False)):
+        raise ConfigError(f"{where}: rounds must be less than {RECEIVER_PARTIAL_SECONDS} s apart")
+    return tuple(value)
 
 
 def source_config(
@@ -201,16 +231,31 @@ def load_config(path: Path | None = None) -> LowConfig:
     send = take(
         top["send"],
         "send",
-        {"host": str, "port": int, "rounds": int, "bytes_per_second": int},
+        {
+            "host": str,
+            "port": int,
+            "rounds": int,
+            "bytes_per_second": int,
+            "spread_below_bytes": int,
+            "spread_offsets_seconds": list,
+            "carousel": int,
+        },
     )
     check_range("send.port", send["port"], 1, 65535)
     check_range("send.rounds", send["rounds"], 1, 100)
     check_range("send.bytes_per_second", send["bytes_per_second"], 0)
+    check_range("send.spread_below_bytes", send["spread_below_bytes"], 0)
+    send["spread_offsets_seconds"] = spread_offsets(send["spread_offsets_seconds"])
+    check_range("send.carousel", send["carousel"], 0, MAX_CAROUSEL)
     ages = take(top["expire_after_days"], "expire_after_days", dict.fromkeys(INDICATOR_TYPES, int))
     for kind, days in ages.items():
         check_range(f"expire_after_days.{kind}", days, 0)
     confidence = take(top["confidence"], "confidence", {"compromised_cap": int})
     check_range("confidence.compromised_cap", confidence["compromised_cap"], 0, 100)
+
+    if send["carousel"] > low["outbox_keep"]:
+        # The carousel reads the transfers it repeats back from the outbox.
+        raise ConfigError("send.carousel must not exceed low.outbox_keep")
 
     sources: dict[str, SourceConfig] = {}
     unknown = sorted(set(top["sources"]) - set(REMOTE_OPTIONS))

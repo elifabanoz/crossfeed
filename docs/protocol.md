@@ -105,6 +105,13 @@ manifest frame whose body does not hash to the transfer id is dropped.
 Defaults: block size 1400 (1444-byte datagrams, below the 1472-byte UDP payload of a 1500 MTU
 link), group size 8, three manifest copies spread through the transfer, three rounds.
 
+When and how often a transfer is sent is up to the producer and not part of the protocol. A
+receiver must accept a transfer's frames spread over minutes, and copies of a whole transfer
+it already has. The reference producer sends small transfers in rounds minutes apart and
+repeats each stream's recent deltas every cycle ([ADR 8](adr/0008-spread-rounds-and-delta-carousel.md)).
+A copy of a completed transfer is dropped by its transfer id before verification; one that
+reaches verification anyway is classified `duplicate` or `stale` (§7).
+
 ## 6. Parity
 
 Data blocks are grouped by index: group `g` holds blocks `g·k … min(g·k+k, n)−1`. The parity

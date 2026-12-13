@@ -67,7 +67,9 @@ per-source default from the configuration file, see [docs/configuration.md](docs
 sends each source on its own streams, split into shards so that no snapshot grows too large
 ([ADR 7](docs/adr/0007-streams-per-source-and-shard.md)). Each stream gets a snapshot every
 six hours and a delta when something changed, and every transfer is written to
-`var/low/outbox/` as well. Sources, schedules and limits come from a TOML file:
+`var/low/outbox/` as well. A delta's rounds go out minutes apart, and each cycle repeats every
+stream's latest deltas, so a lost delta is repaired within a cycle instead of at the next
+snapshot ([ADR 8](docs/adr/0008-spread-rounds-and-delta-carousel.md)). Sources, schedules and limits come from a TOML file:
 
 ```bash
 crossfeed run-low --config low.toml          # add --once to run a single cycle
@@ -107,7 +109,8 @@ tests/         unit tests and a loopback end-to-end test
 Working, with tests:
 
 - **Contract and transport:** signed manifest and STIX bundle, frames with XOR parity sent
-  in rounds with the groups interleaved, bounded reassembly, ordering by epoch and sequence.
+  in rounds with the groups interleaved, bounded reassembly, ordering by epoch and sequence;
+  small transfers sent in rounds minutes apart, and recent deltas repeated every cycle.
 - **Low side:** sources for ThreatFox, URLhaus and MalwareBazaar (recent queries, plus full
   exports for ThreatFox and URLhaus) and local JSONL files; an indicator store with deltas,
   periodic snapshots, expiry and revocation ([ADR 6](docs/adr/0006-expiry-and-revocation.md));

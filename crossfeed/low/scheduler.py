@@ -22,6 +22,7 @@ success: never more often than the source's ``min_full_interval_seconds`` and at
 directory for diodes that carry files rather than datagrams.
 """
 
+import dataclasses
 import json
 import logging
 import math
@@ -29,7 +30,7 @@ import sqlite3
 import sys
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -53,7 +54,9 @@ except ImportError:  # not available on Windows
 
 log = logging.getLogger(__name__)
 
-Sender = Callable[[Transfer], None]
+# Both return the datagram bytes they put or scheduled on the link, where they know it.
+Sender = Callable[[Transfer], int | None]
+Repeater = Callable[[bytes, bytes], int | None]  # envelope, payload of a transfer sent before
 
 # A snapshot that decodes to more than this share of max_decoded_bytes is reported, so the
 # source's shard count can be raised before its snapshots stop fitting at all.
@@ -78,6 +81,23 @@ def write_outbox(outbox: Path, transfer: Transfer, keep: int) -> None:
     for old in sorted(outbox.glob(f"{transfer.manifest.stream}-*.envelope.json"))[:-keep]:
         old.unlink()
         old.with_name(old.name.removesuffix(".envelope.json") + ".payload").unlink(missing_ok=True)
+
+
+@dataclasses.dataclass
+class LinkCounts:
+    """What went on the link: new transfers, and repeats from the carousel.
+
+    Bytes are datagram bytes over all rounds, as the sender reports them.
+    """
+
+    transfers: int = 0
+    transfer_bytes: int = 0
+    carousel_transfers: int = 0
+    carousel_bytes: int = 0
+
+    def add(self, other: "LinkCounts") -> None:
+        for name, value in dataclasses.asdict(other).items():
+            setattr(self, name, getattr(self, name) + value)
 
 
 def append_bounded(path: Path, line: bytes, limit: int) -> None:
@@ -119,6 +139,7 @@ class LowRunner:
         private_key: Ed25519PrivateKey,
         send: Sender,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        repeat: Repeater | None = None,
     ) -> None:
         for settings, source in sources:
             if settings.full_every_seconds and Mode.FULL not in source.modes:
@@ -134,7 +155,12 @@ class LowRunner:
         self.private_key = private_key
         self.send = send
         self.clock = clock
+        # Without a way to repeat transfers, there is no carousel.
+        self.repeat = repeat if config.send.carousel else None
         self.outbox = config.state_dir / "outbox"
+        self.link = LinkCounts()
+        self.last_cycle = LinkCounts()
+        self.started = clock()
 
     def streams(self) -> list[Stream]:
         """The streams the configured sources send on."""
@@ -402,6 +428,48 @@ class LowRunner:
         )
         return transfer
 
+    def carousel(self, streams: Iterable[Stream]) -> dict[str, list[tuple[int, int]]]:
+        """Per stream, the (epoch, sequence) of the deltas to repeat this cycle."""
+        if self.repeat is None:
+            return {}
+        chosen = {}
+        for stream in streams:
+            deltas = self.store.deltas_since_snapshot(stream.name, self.config.send.carousel)
+            if deltas:
+                chosen[stream.name] = deltas
+        return chosen
+
+    def send_carousel(self, carousel: dict[str, list[tuple[int, int]]], cycle: LinkCounts) -> None:
+        """Send each chosen delta once more, from the copy in the outbox.
+
+        The receiver drops a copy of a transfer it already has before verifying it again, and
+        applies one it lost, which lets every later delta of the stream that was waiting for
+        it through as well. Snapshots are never repeated: they are large, and the next one is
+        at most an interval away.
+        """
+        if self.repeat is None:
+            return
+        for stream, positions in carousel.items():
+            for epoch, sequence in positions:
+                stem = f"{stream}-{epoch:06d}-{sequence:012d}"
+                try:
+                    envelope = (self.outbox / f"{stem}.envelope.json").read_bytes()
+                    payload = (self.outbox / f"{stem}.payload").read_bytes()
+                except OSError as error:
+                    log.warning("cannot repeat %s: %s", stem, error)
+                    continue
+                try:
+                    cycle.carousel_bytes += self.repeat(envelope, payload) or 0
+                    cycle.carousel_transfers += 1
+                except OSError as error:
+                    log.error("repeating %s failed: %s", stem, error)
+        if cycle.carousel_transfers:
+            log.info(
+                "carousel: %d deltas repeated, %d bytes",
+                cycle.carousel_transfers,
+                cycle.carousel_bytes,
+            )
+
     def write_metrics(self, now: datetime) -> None:
         """A small status file for monitoring; nothing reads it back."""
         limit = NEAR_LIMIT * self.config.max_decoded_bytes
@@ -424,6 +492,11 @@ class LowRunner:
             "peak_rss_bytes": peak_rss_bytes(),
             "near_limit": sorted(n for n, s in streams.items() if s["near_limit"]),
             "streams": streams,
+            "link": {
+                "since": stix_time(self.started),
+                "total": dataclasses.asdict(self.link),
+                "last_cycle": dataclasses.asdict(self.last_cycle),
+            },
         }
         text = json.dumps(report, indent=2, sort_keys=True) + "\n"
         write_atomic(self.config.state_dir / "metrics.json", text.encode(), durable=False)
@@ -435,7 +508,12 @@ class LowRunner:
         if aged:
             log.info("%d indicators expired by age", aged)
         sent = []
-        for stream, closing in self.plan():
+        cycle = LinkCounts()
+        plan = self.plan()
+        # Chosen before this cycle's transfers are recorded, so that a delta goes out new in
+        # one cycle and as a repeat only from the next one on.
+        carousel = self.carousel(stream for stream, closing in plan if not closing)
+        for stream, closing in plan:
             try:
                 transfer = self.package(stream, now, closing)
             except CrossfeedError as error:
@@ -444,13 +522,20 @@ class LowRunner:
             if transfer is None:
                 continue
             sent.append(transfer)
+            if transfer.manifest.kind is Kind.SNAPSHOT:
+                # Everything the stream's earlier deltas carried is in the snapshot.
+                carousel.pop(stream.name, None)
             try:
-                self.send(transfer)
+                cycle.transfers += 1
+                cycle.transfer_bytes += self.send(transfer) or 0
             except OSError as error:
                 # The transfer stays in the outbox; the next snapshot covers it anyway.
                 log.error("sending %s failed: %s", outbox_stem(transfer), error)
         if not sent:
             log.info("no changes on any stream; nothing to send")
+        self.send_carousel(carousel, cycle)
+        self.last_cycle = cycle
+        self.link.add(cycle)
         pruned = self.store.prune(now, self.config.prune_inactive_after_days, self.streams())
         if pruned:
             log.info("%d inactive indicators pruned from the store", pruned)

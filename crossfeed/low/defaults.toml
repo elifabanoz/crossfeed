@@ -26,8 +26,18 @@ outbox_keep = 200
 [send]
 host = "127.0.0.1"
 port = 9500
+# Rounds of a transfer at or above spread_below_bytes, sent back to back half a second apart.
 rounds = 3
 bytes_per_second = 10485760
+# A smaller transfer (a typical delta) is sent once at each of these offsets in seconds
+# instead, so that one outage of the link or the receiver rarely takes every round. Rounds
+# must be less than 900 s apart, the time the receiver keeps a partial transfer.
+spread_below_bytes = 65536
+spread_offsets_seconds = [0, 30, 300]
+# Every cycle, each stream also repeats its last this many deltas since its latest snapshot,
+# once each. A receiver that lost one applies it from the copy instead of waiting for the
+# next snapshot; one that has it drops the copy. 0 turns the carousel off.
+carousel = 8
 
 # Confidence values below are heuristics chosen by hand, not measurements. They apply only to
 # rows that carry no confidence of their own; tune them to how much each feed is trusted.

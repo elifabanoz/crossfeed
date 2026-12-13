@@ -52,12 +52,15 @@ project. The two sides share code but never share state.
 
 ## Reliability without feedback
 
-Three mechanisms, from cheapest to most expensive:
+Four mechanisms, from cheapest to most expensive:
 
 1. **Parity per group.** One lost datagram in every group of eight is repaired on arrival.
 2. **Rounds.** Each transfer is sent several times. Frames already received are ignored;
    missing ones fill in. A completed transfer is remembered so later rounds cost nothing.
-3. **Snapshots.** If deltas were missed entirely (the receiver was down), the next snapshot
+   A small transfer's rounds go out minutes apart, so one outage does not take them all.
+3. **Delta carousel.** Every cycle, each stream repeats its last deltas since its snapshot.
+   A receiver that lost one of them catches up within a cycle (ADR 8).
+4. **Snapshots.** If deltas were missed entirely (the receiver was down), the next snapshot
    resets the stream. The low side sends one periodically; the high side converges without
    anyone intervening.
 

@@ -570,6 +570,30 @@ class Store:
         ).fetchone()
         return None if row[0] is None else datetime.fromisoformat(row[0])
 
+    def deltas_since_snapshot(self, stream: str, limit: int) -> list[tuple[int, int]]:
+        """(epoch, sequence) of the stream's last ``limit`` deltas after its latest snapshot,
+        oldest first.
+
+        Older deltas are of no use to anyone: a receiver that missed the snapshot after them
+        cannot get past it with deltas, and one that has it has them.
+        """
+        latest = self.latest_sent(stream)
+        if latest is None or limit <= 0:
+            return []
+        epoch = latest[0]
+        row = self.db.execute(
+            "SELECT max(sequence) FROM sent WHERE stream = ? AND epoch = ? AND kind = 'snapshot'",
+            (stream, epoch),
+        ).fetchone()
+        if row[0] is None:
+            return []
+        rows = self.db.execute(
+            "SELECT sequence FROM sent WHERE stream = ? AND epoch = ? AND kind = 'delta'"
+            " AND sequence > ? ORDER BY sequence DESC LIMIT ?",
+            (stream, epoch, row[0], limit),
+        )
+        return sorted((epoch, sequence) for (sequence,) in rows)
+
     def latest_sent(self, stream: str) -> tuple[int, int] | None:
         row = self.db.execute(
             "SELECT epoch, sequence FROM sent WHERE stream = ? ORDER BY epoch DESC, sequence DESC",

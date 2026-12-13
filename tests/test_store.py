@@ -478,3 +478,22 @@ def test_changes_since_reads_one_shard_at_a_time(store):
     for shard, changes in enumerate(shards):
         assert {shard_of(obj["id"], 4) for obj in changes.objects} <= {shard}
     assert sum(changes.added for changes in shards) == 16
+
+
+def test_carousel_takes_the_last_deltas_after_the_latest_snapshot(store):
+    def sent(epoch, sequence, kind):
+        store.mark_sent(FEED, epoch, sequence, kind, "2026-12-12T09:00:00Z", [])
+
+    assert store.deltas_since_snapshot(FEED.name, 3) == []
+    sent(1, 1, "delta")  # no snapshot in the epoch yet: nothing a receiver could use
+    assert store.deltas_since_snapshot(FEED.name, 3) == []
+    sent(1, 2, "snapshot")
+    for sequence in range(3, 8):
+        sent(1, sequence, "delta")
+    assert store.deltas_since_snapshot(FEED.name, 3) == [(1, 5), (1, 6), (1, 7)]
+    assert store.deltas_since_snapshot(FEED.name, 0) == []
+    sent(1, 8, "snapshot")
+    assert store.deltas_since_snapshot(FEED.name, 3) == []
+    sent(2, 1, "snapshot")
+    sent(2, 2, "delta")
+    assert store.deltas_since_snapshot(FEED.name, 3) == [(2, 2)]
