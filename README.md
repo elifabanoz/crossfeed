@@ -104,18 +104,29 @@ tests/         unit tests and a loopback end-to-end test
 
 ## Status
 
-Working: the contract, transport, ordering and the hash list output, feed sources for
-ThreatFox, URLhaus and MalwareBazaar (recent queries, plus full exports for ThreatFox and
-URLhaus), and a low-side loop with an indicator store, deltas, periodic snapshots, expiry and
-revocation ([ADR 6](docs/adr/0006-expiry-and-revocation.md)), with one stream per source and
-shard ([ADR 7](docs/adr/0007-streams-per-source-and-shard.md)). On the high side, an allow
-list (`receive --allow-list`) keeps values the site has cleared out of every published view,
-and a read-only TAXII 2.1 server serves the union of all streams.
+Working, with tests:
+
+- **Contract and transport:** signed manifest and STIX bundle, frames with XOR parity sent
+  in rounds with the groups interleaved, bounded reassembly, ordering by epoch and sequence.
+- **Low side:** sources for ThreatFox, URLhaus and MalwareBazaar (recent queries, plus full
+  exports for ThreatFox and URLhaus) and local JSONL files; an indicator store with deltas,
+  periodic snapshots, expiry and revocation ([ADR 6](docs/adr/0006-expiry-and-revocation.md));
+  one stream per source and shard ([ADR 7](docs/adr/0007-streams-per-source-and-shard.md));
+  a status file with stream positions, snapshot sizes and peak memory.
+- **High side:** the socket read on its own thread; early deltas spooled to disk; the
+  archive, a SHA-256 list for scanners, and a read-only TAXII 2.1 server over the union of
+  all streams; an allow list of values the site has cleared; a status file with a
+  starvation alarm.
+- **Measurements:** delivery under independent and bursty loss for parity groups, rounds and
+  interleaving ([benchmarks](benchmarks/README.md)).
 
 Next:
 
-1. A trial with common TAXII clients and threat intelligence platforms
+1. Telling TAXII clients about the site's allow list, as opinion objects in a collection of
+   their own
 2. Key rotation without downtime
+3. A file-based transport for diodes that carry files
+4. A trial with common TAXII clients and threat intelligence platforms
 
 ## Development
 
