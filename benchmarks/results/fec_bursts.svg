@@ -1,0 +1,225 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 948 700" class="chart" role="img" aria-labelledby="title desc">
+<style>.chart{font:12px system-ui,-apple-system,'Segoe UI',sans-serif}.surface{fill:#ffffff}.ink{fill:#191919}.muted{fill:#666666}.grid{stroke:#e7e7e7;stroke-width:1}.axis{stroke:#c2c2c2;stroke-width:1}.ring{stroke:#ffffff}.hollow{fill:#ffffff}.s0{stroke:#257de0;fill:none}.f0{fill:#257de0}.s1{stroke:#f47230;fill:none}.f1{fill:#f47230}.s2{stroke:#666666;fill:none}.f2{fill:#666666}@media (prefers-color-scheme: dark){.surface{fill:#191919}.ink{fill:#efefef}.muted{fill:#9c9c9c}.grid{stroke:#303030}.axis{stroke:#474747}.ring{stroke:#191919}.hollow{fill:#191919}.s0{stroke:#338ced}.f0{fill:#338ced}.s1{stroke:#e76624}.f1{fill:#e76624}.s2{stroke:#9c9c9c}.f2{fill:#9c9c9c}}</style>
+<rect class="surface" width="948" height="700"/>
+<title id="title">Bursty loss, with and without interleaving</title>
+<desc id="desc">Simulated failure probability of a 3.0 MiB transfer in groups of 8 under Gilbert-Elliott loss, 20000 trials per point; one row per number of rounds, one column per mean burst length. The CSV next to this file has every value.</desc>
+<text class="ink" x="64" y="24" font-size="15" font-weight="600">Chance that a transfer is not delivered, under bursty loss</text>
+<text class="muted" x="64" y="44">3.0 MiB, groups of 8, Gilbert-Elliott loss, 20000 simulated transfers per point. Hollow points on the bottom line: no failure seen. Lines are broken there.</text>
+<line class="s0" x1="64" y1="66" x2="82" y2="66" stroke-width="2"/><text class="muted" x="88" y="70">not interleaved</text>
+<line class="s1" x1="217" y1="66" x2="235" y2="66" stroke-width="2"/><text class="muted" x="241" y="70">interleaved</text>
+<line class="s2" x1="342" y1="66" x2="360" y2="66" stroke-width="1"/><text class="muted" x="366" y="70">independent loss (model)</text>
+<text class="ink" x="64" y="102" font-weight="600">1 round, bursts of 10 on average</text>
+<line class="grid" x1="64" y1="252.0" x2="332" y2="252.0"/>
+<text class="muted" x="56" y="256.0" text-anchor="end">none seen</text>
+<line class="grid" x1="64" y1="224.0" x2="332" y2="224.0"/>
+<text class="muted" x="56" y="228.0" text-anchor="end">1e-4</text>
+<line class="grid" x1="64" y1="196.0" x2="332" y2="196.0"/>
+<line class="grid" x1="64" y1="168.0" x2="332" y2="168.0"/>
+<text class="muted" x="56" y="172.0" text-anchor="end">1e-2</text>
+<line class="grid" x1="64" y1="140.0" x2="332" y2="140.0"/>
+<line class="grid" x1="64" y1="112.0" x2="332" y2="112.0"/>
+<text class="muted" x="56" y="116.0" text-anchor="end">1</text>
+<line class="axis" x1="64" y1="252" x2="332" y2="252"/>
+<text class="muted" x="64.0" y="268" text-anchor="start">0.5 %</text>
+<text class="muted" x="144.7" y="268" text-anchor="middle">1 %</text>
+<text class="muted" x="225.4" y="268" text-anchor="middle">2 %</text>
+<text class="muted" x="332.0" y="268" text-anchor="end">5 %</text>
+<polyline class="s2" stroke-width="1" points="64.0,130.5 144.7,117.8 225.4,112.3 332.0,112.0"/>
+<polyline class="s0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="64.0,116.7 144.7,113.3 225.4,112.1 332.0,112.0"/>
+<circle class="f0 s0" cx="64.0" cy="116.7" r="4" stroke-width="2"><title>not interleaved, 1 round, bursts of 10 on average, 0.5 % loss: 13548 of 20000 failed; independent loss 0.22</title></circle>
+<circle class="f0 s0" cx="144.7" cy="113.3" r="4" stroke-width="2"><title>not interleaved, 1 round, bursts of 10 on average, 1 % loss: 17994 of 20000 failed; independent loss 0.62</title></circle>
+<circle class="f0 s0" cx="225.4" cy="112.1" r="4" stroke-width="2"><title>not interleaved, 1 round, bursts of 10 on average, 2 % loss: 19811 of 20000 failed; independent loss 0.98</title></circle>
+<circle class="f0 s0" cx="332.0" cy="112.0" r="4" stroke-width="2"><title>not interleaved, 1 round, bursts of 10 on average, 5 % loss: 20000 of 20000 failed; independent loss 1</title></circle>
+<polyline class="s1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="64.0,150.4 144.7,134.7 225.4,121.6 332.0,112.6"/>
+<circle class="f1 s1" cx="64.0" cy="150.4" r="4" stroke-width="2"><title>interleaved, 1 round, bursts of 10 on average, 0.5 % loss: 851 of 20000 failed; independent loss 0.22</title></circle>
+<circle class="f1 s1" cx="144.7" cy="134.7" r="4" stroke-width="2"><title>interleaved, 1 round, bursts of 10 on average, 1 % loss: 3096 of 20000 failed; independent loss 0.62</title></circle>
+<circle class="f1 s1" cx="225.4" cy="121.6" r="4" stroke-width="2"><title>interleaved, 1 round, bursts of 10 on average, 2 % loss: 9053 of 20000 failed; independent loss 0.98</title></circle>
+<circle class="f1 s1" cx="332.0" cy="112.6" r="4" stroke-width="2"><title>interleaved, 1 round, bursts of 10 on average, 5 % loss: 19085 of 20000 failed; independent loss 1</title></circle>
+<text class="ink" x="360" y="102" font-weight="600">1 round, bursts of 40 on average</text>
+<line class="grid" x1="360" y1="252.0" x2="628" y2="252.0"/>
+<line class="grid" x1="360" y1="224.0" x2="628" y2="224.0"/>
+<line class="grid" x1="360" y1="196.0" x2="628" y2="196.0"/>
+<line class="grid" x1="360" y1="168.0" x2="628" y2="168.0"/>
+<line class="grid" x1="360" y1="140.0" x2="628" y2="140.0"/>
+<line class="grid" x1="360" y1="112.0" x2="628" y2="112.0"/>
+<line class="axis" x1="360" y1="252" x2="628" y2="252"/>
+<text class="muted" x="360.0" y="268" text-anchor="start">0.5 %</text>
+<text class="muted" x="440.7" y="268" text-anchor="middle">1 %</text>
+<text class="muted" x="521.4" y="268" text-anchor="middle">2 %</text>
+<text class="muted" x="628.0" y="268" text-anchor="end">5 %</text>
+<polyline class="s2" stroke-width="1" points="360.0,130.5 440.7,117.8 521.4,112.3 628.0,112.0"/>
+<polyline class="s0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="360.0,127.9 440.7,121.3 521.4,116.0 628.0,112.5"/>
+<circle class="f0 s0" cx="360.0" cy="127.9" r="4" stroke-width="2"><title>not interleaved, 1 round, bursts of 40 on average, 0.5 % loss: 5428 of 20000 failed; independent loss 0.22</title></circle>
+<circle class="f0 s0" cx="440.7" cy="121.3" r="4" stroke-width="2"><title>not interleaved, 1 round, bursts of 40 on average, 1 % loss: 9337 of 20000 failed; independent loss 0.62</title></circle>
+<circle class="f0 s0" cx="521.4" cy="116.0" r="4" stroke-width="2"><title>not interleaved, 1 round, bursts of 40 on average, 2 % loss: 14444 of 20000 failed; independent loss 0.98</title></circle>
+<circle class="f0 s0" cx="628.0" cy="112.5" r="4" stroke-width="2"><title>not interleaved, 1 round, bursts of 40 on average, 5 % loss: 19229 of 20000 failed; independent loss 1</title></circle>
+<polyline class="s1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="360.0,166.6 440.7,150.3 521.4,135.5 628.0,119.4"/>
+<circle class="f1 s1" cx="360.0" cy="166.6" r="4" stroke-width="2"><title>interleaved, 1 round, bursts of 40 on average, 0.5 % loss: 224 of 20000 failed; independent loss 0.22</title></circle>
+<circle class="f1 s1" cx="440.7" cy="150.3" r="4" stroke-width="2"><title>interleaved, 1 round, bursts of 40 on average, 1 % loss: 854 of 20000 failed; independent loss 0.62</title></circle>
+<circle class="f1 s1" cx="521.4" cy="135.5" r="4" stroke-width="2"><title>interleaved, 1 round, bursts of 40 on average, 2 % loss: 2892 of 20000 failed; independent loss 0.98</title></circle>
+<circle class="f1 s1" cx="628.0" cy="119.4" r="4" stroke-width="2"><title>interleaved, 1 round, bursts of 40 on average, 5 % loss: 10872 of 20000 failed; independent loss 1</title></circle>
+<text class="ink" x="656" y="102" font-weight="600">1 round, bursts of 80 on average</text>
+<line class="grid" x1="656" y1="252.0" x2="924" y2="252.0"/>
+<line class="grid" x1="656" y1="224.0" x2="924" y2="224.0"/>
+<line class="grid" x1="656" y1="196.0" x2="924" y2="196.0"/>
+<line class="grid" x1="656" y1="168.0" x2="924" y2="168.0"/>
+<line class="grid" x1="656" y1="140.0" x2="924" y2="140.0"/>
+<line class="grid" x1="656" y1="112.0" x2="924" y2="112.0"/>
+<line class="axis" x1="656" y1="252" x2="924" y2="252"/>
+<text class="muted" x="656.0" y="268" text-anchor="start">0.5 %</text>
+<text class="muted" x="736.7" y="268" text-anchor="middle">1 %</text>
+<text class="muted" x="817.4" y="268" text-anchor="middle">2 %</text>
+<text class="muted" x="924.0" y="268" text-anchor="end">5 %</text>
+<polyline class="s2" stroke-width="1" points="656.0,130.5 736.7,117.8 817.4,112.3 924.0,112.0"/>
+<polyline class="s0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="656.0,135.3 736.7,127.6 817.4,120.8 924.0,114.5"/>
+<circle class="f0 s0" cx="656.0" cy="135.3" r="4" stroke-width="2"><title>not interleaved, 1 round, bursts of 80 on average, 0.5 % loss: 2944 of 20000 failed; independent loss 0.22</title></circle>
+<circle class="f0 s0" cx="736.7" cy="127.6" r="4" stroke-width="2"><title>not interleaved, 1 round, bursts of 80 on average, 1 % loss: 5534 of 20000 failed; independent loss 0.62</title></circle>
+<circle class="f0 s0" cx="817.4" cy="120.8" r="4" stroke-width="2"><title>not interleaved, 1 round, bursts of 80 on average, 2 % loss: 9683 of 20000 failed; independent loss 0.98</title></circle>
+<circle class="f0 s0" cx="924.0" cy="114.5" r="4" stroke-width="2"><title>not interleaved, 1 round, bursts of 80 on average, 5 % loss: 16319 of 20000 failed; independent loss 1</title></circle>
+<polyline class="s1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="656.0,168.9 736.7,155.2 817.4,142.1 924.0,125.1"/>
+<circle class="f1 s1" cx="656.0" cy="168.9" r="4" stroke-width="2"><title>interleaved, 1 round, bursts of 80 on average, 0.5 % loss: 186 of 20000 failed; independent loss 0.22</title></circle>
+<circle class="f1 s1" cx="736.7" cy="155.2" r="4" stroke-width="2"><title>interleaved, 1 round, bursts of 80 on average, 1 % loss: 572 of 20000 failed; independent loss 0.62</title></circle>
+<circle class="f1 s1" cx="817.4" cy="142.1" r="4" stroke-width="2"><title>interleaved, 1 round, bursts of 80 on average, 2 % loss: 1687 of 20000 failed; independent loss 0.98</title></circle>
+<circle class="f1 s1" cx="924.0" cy="125.1" r="4" stroke-width="2"><title>interleaved, 1 round, bursts of 80 on average, 5 % loss: 6799 of 20000 failed; independent loss 1</title></circle>
+<text class="ink" x="64" y="298" font-weight="600">2 rounds, bursts of 10 on average</text>
+<line class="grid" x1="64" y1="448.0" x2="332" y2="448.0"/>
+<text class="muted" x="56" y="452.0" text-anchor="end">none seen</text>
+<line class="grid" x1="64" y1="420.0" x2="332" y2="420.0"/>
+<text class="muted" x="56" y="424.0" text-anchor="end">1e-4</text>
+<line class="grid" x1="64" y1="392.0" x2="332" y2="392.0"/>
+<line class="grid" x1="64" y1="364.0" x2="332" y2="364.0"/>
+<text class="muted" x="56" y="368.0" text-anchor="end">1e-2</text>
+<line class="grid" x1="64" y1="336.0" x2="332" y2="336.0"/>
+<line class="grid" x1="64" y1="308.0" x2="332" y2="308.0"/>
+<text class="muted" x="56" y="312.0" text-anchor="end">1</text>
+<line class="axis" x1="64" y1="448" x2="332" y2="448"/>
+<text class="muted" x="64.0" y="464" text-anchor="start">0.5 %</text>
+<text class="muted" x="144.7" y="464" text-anchor="middle">1 %</text>
+<text class="muted" x="225.4" y="464" text-anchor="middle">2 %</text>
+<text class="muted" x="332.0" y="464" text-anchor="end">5 %</text>
+<polyline class="s2" stroke-width="1" points="144.7,419.9 225.4,386.2 332.0,342.1"/>
+<polyline class="s0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="64.0,365.6 144.7,347.9 225.4,332.0 332.0,314.1"/>
+<circle class="f0 s0" cx="64.0" cy="365.6" r="4" stroke-width="2"><title>not interleaved, 2 rounds, bursts of 10 on average, 0.5 % loss: 176 of 20000 failed; independent loss 6.3e-06</title></circle>
+<circle class="f0 s0" cx="144.7" cy="347.9" r="4" stroke-width="2"><title>not interleaved, 2 rounds, bursts of 10 on average, 1 % loss: 754 of 20000 failed; independent loss 0.0001</title></circle>
+<circle class="f0 s0" cx="225.4" cy="332.0" r="4" stroke-width="2"><title>not interleaved, 2 rounds, bursts of 10 on average, 2 % loss: 2769 of 20000 failed; independent loss 0.0016</title></circle>
+<circle class="f0 s0" cx="332.0" cy="314.1" r="4" stroke-width="2"><title>not interleaved, 2 rounds, bursts of 10 on average, 5 % loss: 12105 of 20000 failed; independent loss 0.061</title></circle>
+<polyline class="s1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="225.4,397.2 332.0,357.5"/>
+<circle class="hollow s1" cx="64.0" cy="448.0" r="4" stroke-width="2"><title>interleaved, 2 rounds, bursts of 10 on average, 0.5 % loss: none of 20000 failed (at most 0.0001); independent loss 6.3e-06</title></circle>
+<circle class="hollow s1" cx="144.7" cy="448.0" r="4" stroke-width="2"><title>interleaved, 2 rounds, bursts of 10 on average, 1 % loss: none of 20000 failed (at most 0.0001); independent loss 0.0001</title></circle>
+<circle class="f1 s1" cx="225.4" cy="397.2" r="4" stroke-width="2"><title>interleaved, 2 rounds, bursts of 10 on average, 2 % loss: 13 of 20000 failed; independent loss 0.0016</title></circle>
+<circle class="f1 s1" cx="332.0" cy="357.5" r="4" stroke-width="2"><title>interleaved, 2 rounds, bursts of 10 on average, 5 % loss: 342 of 20000 failed; independent loss 0.061</title></circle>
+<text class="ink" x="360" y="298" font-weight="600">2 rounds, bursts of 40 on average</text>
+<line class="grid" x1="360" y1="448.0" x2="628" y2="448.0"/>
+<line class="grid" x1="360" y1="420.0" x2="628" y2="420.0"/>
+<line class="grid" x1="360" y1="392.0" x2="628" y2="392.0"/>
+<line class="grid" x1="360" y1="364.0" x2="628" y2="364.0"/>
+<line class="grid" x1="360" y1="336.0" x2="628" y2="336.0"/>
+<line class="grid" x1="360" y1="308.0" x2="628" y2="308.0"/>
+<line class="axis" x1="360" y1="448" x2="628" y2="448"/>
+<text class="muted" x="360.0" y="464" text-anchor="start">0.5 %</text>
+<text class="muted" x="440.7" y="464" text-anchor="middle">1 %</text>
+<text class="muted" x="521.4" y="464" text-anchor="middle">2 %</text>
+<text class="muted" x="628.0" y="464" text-anchor="end">5 %</text>
+<polyline class="s2" stroke-width="1" points="440.7,419.9 521.4,386.2 628.0,342.1"/>
+<polyline class="s0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="360.0,380.6 440.7,362.6 521.4,346.2 628.0,325.0"/>
+<circle class="f0 s0" cx="360.0" cy="380.6" r="4" stroke-width="2"><title>not interleaved, 2 rounds, bursts of 40 on average, 0.5 % loss: 51 of 20000 failed; independent loss 6.3e-06</title></circle>
+<circle class="f0 s0" cx="440.7" cy="362.6" r="4" stroke-width="2"><title>not interleaved, 2 rounds, bursts of 40 on average, 1 % loss: 224 of 20000 failed; independent loss 0.0001</title></circle>
+<circle class="f0 s0" cx="521.4" cy="346.2" r="4" stroke-width="2"><title>not interleaved, 2 rounds, bursts of 40 on average, 2 % loss: 865 of 20000 failed; independent loss 0.0016</title></circle>
+<circle class="f0 s0" cx="628.0" cy="325.0" r="4" stroke-width="2"><title>not interleaved, 2 rounds, bursts of 40 on average, 5 % loss: 4960 of 20000 failed; independent loss 0.061</title></circle>
+<polyline class="s1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="521.4,428.4 628.0,371.5"/>
+<circle class="hollow s1" cx="360.0" cy="448.0" r="4" stroke-width="2"><title>interleaved, 2 rounds, bursts of 40 on average, 0.5 % loss: none of 20000 failed (at most 0.0001); independent loss 6.3e-06</title></circle>
+<circle class="hollow s1" cx="440.7" cy="448.0" r="4" stroke-width="2"><title>interleaved, 2 rounds, bursts of 40 on average, 1 % loss: none of 20000 failed (at most 0.0001); independent loss 0.0001</title></circle>
+<circle class="f1 s1" cx="521.4" cy="428.4" r="4" stroke-width="2"><title>interleaved, 2 rounds, bursts of 40 on average, 2 % loss: 1 of 20000 failed; independent loss 0.0016</title></circle>
+<circle class="f1 s1" cx="628.0" cy="371.5" r="4" stroke-width="2"><title>interleaved, 2 rounds, bursts of 40 on average, 5 % loss: 108 of 20000 failed; independent loss 0.061</title></circle>
+<text class="ink" x="656" y="298" font-weight="600">2 rounds, bursts of 80 on average</text>
+<line class="grid" x1="656" y1="448.0" x2="924" y2="448.0"/>
+<line class="grid" x1="656" y1="420.0" x2="924" y2="420.0"/>
+<line class="grid" x1="656" y1="392.0" x2="924" y2="392.0"/>
+<line class="grid" x1="656" y1="364.0" x2="924" y2="364.0"/>
+<line class="grid" x1="656" y1="336.0" x2="924" y2="336.0"/>
+<line class="grid" x1="656" y1="308.0" x2="924" y2="308.0"/>
+<line class="axis" x1="656" y1="448" x2="924" y2="448"/>
+<text class="muted" x="656.0" y="464" text-anchor="start">0.5 %</text>
+<text class="muted" x="736.7" y="464" text-anchor="middle">1 %</text>
+<text class="muted" x="817.4" y="464" text-anchor="middle">2 %</text>
+<text class="muted" x="924.0" y="464" text-anchor="end">5 %</text>
+<polyline class="s2" stroke-width="1" points="736.7,419.9 817.4,386.2 924.0,342.1"/>
+<polyline class="s0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="656.0,384.5 736.7,370.7 817.4,352.3 924.0,331.9"/>
+<circle class="f0 s0" cx="656.0" cy="384.5" r="4" stroke-width="2"><title>not interleaved, 2 rounds, bursts of 80 on average, 0.5 % loss: 37 of 20000 failed; independent loss 6.3e-06</title></circle>
+<circle class="f0 s0" cx="736.7" cy="370.7" r="4" stroke-width="2"><title>not interleaved, 2 rounds, bursts of 80 on average, 1 % loss: 115 of 20000 failed; independent loss 0.0001</title></circle>
+<circle class="f0 s0" cx="817.4" cy="352.3" r="4" stroke-width="2"><title>not interleaved, 2 rounds, bursts of 80 on average, 2 % loss: 525 of 20000 failed; independent loss 0.0016</title></circle>
+<circle class="f0 s0" cx="924.0" cy="331.9" r="4" stroke-width="2"><title>not interleaved, 2 rounds, bursts of 80 on average, 5 % loss: 2801 of 20000 failed; independent loss 0.061</title></circle>
+<polyline class="s1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="817.4,428.4 924.0,376.4"/>
+<circle class="hollow s1" cx="656.0" cy="448.0" r="4" stroke-width="2"><title>interleaved, 2 rounds, bursts of 80 on average, 0.5 % loss: none of 20000 failed (at most 0.0001); independent loss 6.3e-06</title></circle>
+<circle class="hollow s1" cx="736.7" cy="448.0" r="4" stroke-width="2"><title>interleaved, 2 rounds, bursts of 80 on average, 1 % loss: none of 20000 failed (at most 0.0001); independent loss 0.0001</title></circle>
+<circle class="f1 s1" cx="817.4" cy="428.4" r="4" stroke-width="2"><title>interleaved, 2 rounds, bursts of 80 on average, 2 % loss: 1 of 20000 failed; independent loss 0.0016</title></circle>
+<circle class="f1 s1" cx="924.0" cy="376.4" r="4" stroke-width="2"><title>interleaved, 2 rounds, bursts of 80 on average, 5 % loss: 72 of 20000 failed; independent loss 0.061</title></circle>
+<text class="ink" x="64" y="494" font-weight="600">3 rounds, bursts of 10 on average</text>
+<line class="grid" x1="64" y1="644.0" x2="332" y2="644.0"/>
+<text class="muted" x="56" y="648.0" text-anchor="end">none seen</text>
+<line class="grid" x1="64" y1="616.0" x2="332" y2="616.0"/>
+<text class="muted" x="56" y="620.0" text-anchor="end">1e-4</text>
+<line class="grid" x1="64" y1="588.0" x2="332" y2="588.0"/>
+<line class="grid" x1="64" y1="560.0" x2="332" y2="560.0"/>
+<text class="muted" x="56" y="564.0" text-anchor="end">1e-2</text>
+<line class="grid" x1="64" y1="532.0" x2="332" y2="532.0"/>
+<line class="grid" x1="64" y1="504.0" x2="332" y2="504.0"/>
+<text class="muted" x="56" y="508.0" text-anchor="end">1</text>
+<line class="axis" x1="64" y1="644" x2="332" y2="644"/>
+<text class="muted" x="64.0" y="660" text-anchor="start">0.5 %</text>
+<text class="muted" x="144.7" y="660" text-anchor="middle">1 %</text>
+<text class="muted" x="225.4" y="660" text-anchor="middle">2 %</text>
+<text class="muted" x="332.0" y="660" text-anchor="end">5 %</text>
+<polyline class="s0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="64.0,616.0 144.7,593.2 225.4,571.3 332.0,538.3"/>
+<circle class="f0 s0" cx="64.0" cy="616.0" r="4" stroke-width="2"><title>not interleaved, 3 rounds, bursts of 10 on average, 0.5 % loss: 2 of 20000 failed; independent loss 1.6e-10</title></circle>
+<circle class="f0 s0" cx="144.7" cy="593.2" r="4" stroke-width="2"><title>not interleaved, 3 rounds, bursts of 10 on average, 1 % loss: 13 of 20000 failed; independent loss 1e-08</title></circle>
+<circle class="f0 s0" cx="225.4" cy="571.3" r="4" stroke-width="2"><title>not interleaved, 3 rounds, bursts of 10 on average, 2 % loss: 79 of 20000 failed; independent loss 6.5e-07</title></circle>
+<circle class="f0 s0" cx="332.0" cy="538.3" r="4" stroke-width="2"><title>not interleaved, 3 rounds, bursts of 10 on average, 5 % loss: 1189 of 20000 failed; independent loss 0.00016</title></circle>
+<circle class="hollow s1" cx="64.0" cy="644.0" r="4" stroke-width="2"><title>interleaved, 3 rounds, bursts of 10 on average, 0.5 % loss: none of 20000 failed (at most 0.0001); independent loss 1.6e-10</title></circle>
+<circle class="hollow s1" cx="144.7" cy="644.0" r="4" stroke-width="2"><title>interleaved, 3 rounds, bursts of 10 on average, 1 % loss: none of 20000 failed (at most 0.0001); independent loss 1e-08</title></circle>
+<circle class="hollow s1" cx="225.4" cy="644.0" r="4" stroke-width="2"><title>interleaved, 3 rounds, bursts of 10 on average, 2 % loss: none of 20000 failed (at most 0.0001); independent loss 6.5e-07</title></circle>
+<circle class="f1 s1" cx="332.0" cy="607.6" r="4" stroke-width="2"><title>interleaved, 3 rounds, bursts of 10 on average, 5 % loss: 4 of 20000 failed; independent loss 0.00016</title></circle>
+<text class="ink" x="360" y="494" font-weight="600">3 rounds, bursts of 40 on average</text>
+<line class="grid" x1="360" y1="644.0" x2="628" y2="644.0"/>
+<line class="grid" x1="360" y1="616.0" x2="628" y2="616.0"/>
+<line class="grid" x1="360" y1="588.0" x2="628" y2="588.0"/>
+<line class="grid" x1="360" y1="560.0" x2="628" y2="560.0"/>
+<line class="grid" x1="360" y1="532.0" x2="628" y2="532.0"/>
+<line class="grid" x1="360" y1="504.0" x2="628" y2="504.0"/>
+<line class="axis" x1="360" y1="644" x2="628" y2="644"/>
+<text class="muted" x="360.0" y="660" text-anchor="start">0.5 %</text>
+<text class="muted" x="440.7" y="660" text-anchor="middle">1 %</text>
+<text class="muted" x="521.4" y="660" text-anchor="middle">2 %</text>
+<text class="muted" x="628.0" y="660" text-anchor="end">5 %</text>
+<polyline class="s0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="360.0,624.4 440.7,616.0 521.4,583.9 628.0,551.0"/>
+<circle class="f0 s0" cx="360.0" cy="624.4" r="4" stroke-width="2"><title>not interleaved, 3 rounds, bursts of 40 on average, 0.5 % loss: 1 of 20000 failed; independent loss 1.6e-10</title></circle>
+<circle class="f0 s0" cx="440.7" cy="616.0" r="4" stroke-width="2"><title>not interleaved, 3 rounds, bursts of 40 on average, 1 % loss: 2 of 20000 failed; independent loss 1e-08</title></circle>
+<circle class="f0 s0" cx="521.4" cy="583.9" r="4" stroke-width="2"><title>not interleaved, 3 rounds, bursts of 40 on average, 2 % loss: 28 of 20000 failed; independent loss 6.5e-07</title></circle>
+<circle class="f0 s0" cx="628.0" cy="551.0" r="4" stroke-width="2"><title>not interleaved, 3 rounds, bursts of 40 on average, 5 % loss: 419 of 20000 failed; independent loss 0.00016</title></circle>
+<circle class="hollow s1" cx="360.0" cy="644.0" r="4" stroke-width="2"><title>interleaved, 3 rounds, bursts of 40 on average, 0.5 % loss: none of 20000 failed (at most 0.0001); independent loss 1.6e-10</title></circle>
+<circle class="hollow s1" cx="440.7" cy="644.0" r="4" stroke-width="2"><title>interleaved, 3 rounds, bursts of 40 on average, 1 % loss: none of 20000 failed (at most 0.0001); independent loss 1e-08</title></circle>
+<circle class="hollow s1" cx="521.4" cy="644.0" r="4" stroke-width="2"><title>interleaved, 3 rounds, bursts of 40 on average, 2 % loss: none of 20000 failed (at most 0.0001); independent loss 6.5e-07</title></circle>
+<circle class="hollow s1" cx="628.0" cy="644.0" r="4" stroke-width="2"><title>interleaved, 3 rounds, bursts of 40 on average, 5 % loss: none of 20000 failed (at most 0.0001); independent loss 0.00016</title></circle>
+<text class="ink" x="656" y="494" font-weight="600">3 rounds, bursts of 80 on average</text>
+<line class="grid" x1="656" y1="644.0" x2="924" y2="644.0"/>
+<line class="grid" x1="656" y1="616.0" x2="924" y2="616.0"/>
+<line class="grid" x1="656" y1="588.0" x2="924" y2="588.0"/>
+<line class="grid" x1="656" y1="560.0" x2="924" y2="560.0"/>
+<line class="grid" x1="656" y1="532.0" x2="924" y2="532.0"/>
+<line class="grid" x1="656" y1="504.0" x2="924" y2="504.0"/>
+<line class="axis" x1="656" y1="644" x2="924" y2="644"/>
+<text class="muted" x="656.0" y="660" text-anchor="start">0.5 %</text>
+<text class="muted" x="736.7" y="660" text-anchor="middle">1 %</text>
+<text class="muted" x="817.4" y="660" text-anchor="middle">2 %</text>
+<text class="muted" x="924.0" y="660" text-anchor="end">5 %</text>
+<polyline class="s0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="736.7,616.0 817.4,599.1 924.0,560.5"/>
+<circle class="hollow s0" cx="656.0" cy="644.0" r="4" stroke-width="2"><title>not interleaved, 3 rounds, bursts of 80 on average, 0.5 % loss: none of 20000 failed (at most 0.0001); independent loss 1.6e-10</title></circle>
+<circle class="f0 s0" cx="736.7" cy="616.0" r="4" stroke-width="2"><title>not interleaved, 3 rounds, bursts of 80 on average, 1 % loss: 2 of 20000 failed; independent loss 1e-08</title></circle>
+<circle class="f0 s0" cx="817.4" cy="599.1" r="4" stroke-width="2"><title>not interleaved, 3 rounds, bursts of 80 on average, 2 % loss: 8 of 20000 failed; independent loss 6.5e-07</title></circle>
+<circle class="f0 s0" cx="924.0" cy="560.5" r="4" stroke-width="2"><title>not interleaved, 3 rounds, bursts of 80 on average, 5 % loss: 192 of 20000 failed; independent loss 0.00016</title></circle>
+<circle class="hollow s1" cx="656.0" cy="644.0" r="4" stroke-width="2"><title>interleaved, 3 rounds, bursts of 80 on average, 0.5 % loss: none of 20000 failed (at most 0.0001); independent loss 1.6e-10</title></circle>
+<circle class="hollow s1" cx="736.7" cy="644.0" r="4" stroke-width="2"><title>interleaved, 3 rounds, bursts of 80 on average, 1 % loss: none of 20000 failed (at most 0.0001); independent loss 1e-08</title></circle>
+<circle class="hollow s1" cx="817.4" cy="644.0" r="4" stroke-width="2"><title>interleaved, 3 rounds, bursts of 80 on average, 2 % loss: none of 20000 failed (at most 0.0001); independent loss 6.5e-07</title></circle>
+<circle class="hollow s1" cx="924.0" cy="644.0" r="4" stroke-width="2"><title>interleaved, 3 rounds, bursts of 80 on average, 5 % loss: none of 20000 failed (at most 0.0001); independent loss 0.00016</title></circle>
+<text class="muted" x="494.0" y="686" text-anchor="middle">mean datagram loss rate (log scale)</text><text class="muted" transform="translate(16 378.0) rotate(-90)" text-anchor="middle">failure probability (log)</text>
+</svg>

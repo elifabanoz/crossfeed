@@ -8,7 +8,7 @@ that one transfer is reassembled, and what it costs in frames. Two ways:
   one and its parity block; recovery happens whenever a frame of the group arrives, so the
   order across rounds does not matter. The transfer also needs one of the manifest copies
   (three per round). Losses are independent, which real links are not: bursts hurt parity
-  more than this predicts, and pacing exists to avoid them.
+  more than this predicts; ``fec_bursts.py`` measures how much, with and without interleaving.
 - **simulation** (``--trials``): the real chunker and reassembler, with each datagram dropped
   at random. It checks the model against the code; it is slow for large transfers.
 
