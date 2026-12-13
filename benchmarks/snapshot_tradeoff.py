@@ -25,13 +25,19 @@ hours, from what real feeds change:
   stream is wrong until the next one: one interval, plus one cycle until it is packaged, plus
   the time to send it. Each lost snapshot adds another interval; the CSV gives the chance.
   The expected time streams spend out of date per day adds up every lost delta's wait.
+- **Delta carousel** (ADR 8): each cycle, every stream repeats its last N deltas since its
+  snapshot, one round each. For N of 0, 4 and 8 and intervals of 6, 12 and 24 hours: the
+  bytes the repeats add, the worst wait after one lost delta (one cycle with N >= 1, assuming
+  a copy arrives), and the wait after a receiver outage of 15 minutes, 1 hour or 4 hours,
+  expected and worst over where the outage falls.
 
 Usage::
 
     python benchmarks/snapshot_tradeoff.py --out benchmarks/results
     python benchmarks/snapshot_tradeoff.py --log delta-log.jsonl --out benchmarks/results
 
-Writes ``snapshot_tradeoff.csv`` and ``snapshot_tradeoff.svg``.
+Writes ``snapshot_tradeoff.csv`` (without the carousel), ``snapshot_carousel.csv`` and
+``snapshot_tradeoff.svg``.
 """
 
 import argparse
@@ -39,6 +45,7 @@ import csv
 import itertools
 import json
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -58,8 +65,10 @@ SOURCES = ("threatfox", "urlhaus")
 INTERVALS_HOURS = (1, 6, 12, 24)
 DAY = 86400
 ROUND_MODELS = ("independent", "carried")
-# The channels drawn in the chart; the CSV has every loss rate and burst length.
-CHART_CHANNELS = ((0.01, 10), (0.05, 10), (0.05, 80))
+# The channels drawn in the chart, and their palette slots after the three carousel
+# lengths; the CSV has every loss rate and burst length.
+CHART_CHANNELS = ((0.01, 10), (0.05, 80))
+CHART_SLOTS = (3, 4)
 
 
 @dataclass(frozen=True)
@@ -370,27 +379,431 @@ def write_csv(rows: list[dict], path: Path) -> None:
             writer.writerow({k: f"{v:.6g}" if isinstance(v, float) else v for k, v in row.items()})
 
 
+# Carousel --------------------------------------------------------------------------------
+
+CAROUSELS = (0, 4, 8)
+CAROUSEL_INTERVALS_HOURS = (6, 12, 24)
+OUTAGES_HOURS = (0.25, 1, 4)
+CHART_OUTAGE_HOURS = 1
+# Outage starts are tried every this many seconds across a snapshot interval.
+OUTAGE_STEP = 60
+
+
+def binomial(trials: int, chance: float, count: int) -> float:
+    return math.comb(trials, count) * chance**count * (1 - chance) ** (trials - count)
+
+
+def capped_mean(trials: int, chance: float, cap: int) -> float:
+    """E[min(cap, X)] for X binomial with ``trials`` and ``chance``."""
+    return sum(binomial(trials, chance, count) * min(cap, count) for count in range(trials + 1))
+
+
+def at_most(trials: int, chance: float, cap: int) -> float:
+    """P(X <= cap) for X binomial with ``trials`` and ``chance``."""
+    return sum(binomial(trials, chance, count) for count in range(min(cap, trials) + 1))
+
+
+def carousel_copies(interval: int, cycle: int, read: int, sending: float, carousel: int) -> float:
+    """Repeats one stream sends per snapshot interval, on average.
+
+    The stream reads every ``read`` seconds and a read leads to a delta with chance
+    ``sending``. In each cycle after its snapshot, the stream repeats its deltas since the
+    snapshot sent in earlier cycles, at most ``carousel`` of them. The phase of the reads
+    against the snapshot is averaged over.
+    """
+    cycles = round(interval / cycle)
+    every = max(1, round(read / cycle))
+    total = 0.0
+    for phase in range(every):
+        reads = 0
+        for later in range(1, cycles):
+            total += capped_mean(reads, sending, carousel)
+            if (later + phase) % every == 0:
+                reads += 1  # this cycle's delta is repeated from the next cycle on
+    return total / every
+
+
+def outage_recovery(
+    interval: int, cycle: int, read: int, sending: float, carousel: int, outage: float, send: float
+) -> tuple[float, float, float]:
+    """Wait after a receiver comes back from an outage until its stream is right again:
+    expected and worst over where the outage falls, and the share of outages after which the
+    stream waits for its next snapshot.
+
+    Snapshots fall every ``interval`` seconds, cycles every ``cycle``, reads every ``read`` at
+    every phase. A stream whose snapshot fell into the outage needs the next one. Otherwise
+    it lost the deltas of the reads in the outage: none, and it is right at once; at most
+    ``carousel``, and the next cycle repeats them; more, and it waits for the snapshot too.
+    ``send`` is the time a snapshot takes on the link.
+    """
+    expected = worst = by_snapshot = 0.0
+    count = 0
+    for phase in range(0, read, cycle):
+        for start in range(0, interval, OUTAGE_STEP):
+            back = start + outage
+            snapshot_wait = (math.floor(back / interval) + 1) * interval - back + send
+            cycle_wait = math.ceil(back / cycle) * cycle - back
+            reads = math.floor((back - phase) / read) - math.floor((start - phase) / read)
+            if math.floor(back / interval) > math.floor(start / interval):
+                waits, needs_snapshot = snapshot_wait, 1.0
+                case_worst = snapshot_wait
+            else:
+                nothing = (1 - sending) ** reads
+                repeated = at_most(reads, sending, carousel) - nothing if carousel else 0.0
+                needs_snapshot = 1 - nothing - repeated
+                waits = repeated * cycle_wait + needs_snapshot * snapshot_wait
+                case_worst = 0.0
+                if reads > carousel:
+                    case_worst = snapshot_wait
+                elif reads:
+                    case_worst = cycle_wait
+            expected += waits
+            by_snapshot += needs_snapshot
+            worst = max(worst, case_worst)
+            count += 1
+    return expected / count, worst, by_snapshot / count
+
+
+def delta_rounds(config: LowConfig, size: float) -> int:
+    send = config.send
+    return len(send.spread_offsets_seconds) if size < send.spread_below_bytes else send.rounds
+
+
+def carousel_tradeoff(rates: list[SourceRates], config: LowConfig) -> list[dict]:
+    """Bytes and recovery times with the delta carousel of length 0, 4 and 8."""
+    rounds = config.send.rounds
+    rate = config.send.bytes_per_second or SendOptions("", 0).bytes_per_second
+    cycle = config.cycle_seconds
+    streams = sum(r.shards for r in rates)
+    rows = []
+    for carousel in CAROUSELS:
+        for hours in CAROUSEL_INTERVALS_HOURS:
+            interval = hours * 3600
+            snapshot_wire = delta_wire = carousel_wire = 0.0
+            send_time = 0.0
+            outages = {outage: [0.0, 0.0, 0.0] for outage in OUTAGES_HOURS}
+            for r in rates:
+                per_day, size = delta_payload(r)
+                sending = per_day * r.read_seconds / DAY
+                one_round = wire_bytes(round(size), 1)
+                snapshot = wire_bytes(round(r.snapshot_bytes), rounds)
+                send_time = max(send_time, snapshot / rate)
+                snapshot_wire += r.shards * DAY / interval * snapshot
+                delta_wire += r.shards * per_day * one_round * delta_rounds(config, size)
+                copies = carousel_copies(interval, cycle, r.read_seconds, sending, carousel)
+                carousel_wire += r.shards * DAY / interval * copies * one_round
+                for outage, totals in outages.items():
+                    expected, worst, share = outage_recovery(
+                        interval,
+                        cycle,
+                        r.read_seconds,
+                        sending,
+                        carousel,
+                        outage * 3600,
+                        snapshot / rate,
+                    )
+                    totals[0] += r.shards * expected / streams
+                    totals[1] = max(totals[1], worst)
+                    totals[2] += r.shards * share / streams
+            # One lost delta: repeated in the next cycle, or wait for the next snapshot.
+            single = (cycle if carousel else interval + cycle) + send_time
+            for outage, (expected, worst, share) in outages.items():
+                rows.append(
+                    {
+                        "carousel": carousel,
+                        "interval_hours": hours,
+                        "streams": streams,
+                        "wire_bytes_per_day": round(snapshot_wire + delta_wire + carousel_wire),
+                        "snapshot_bytes_per_day": round(snapshot_wire),
+                        "delta_bytes_per_day": round(delta_wire),
+                        "carousel_bytes_per_day": round(carousel_wire),
+                        "lost_delta_recovery_worst_seconds": round(single),
+                        "outage_hours": outage,
+                        "outage_recovery_expected_seconds": round(expected),
+                        "outage_recovery_worst_seconds": round(worst),
+                        "outage_waits_for_snapshot": share,
+                    }
+                )
+    return rows
+
+
 # Chart -----------------------------------------------------------------------------------
 
 DASHES = {"independent": "", "carried": ' stroke-dasharray="5 4"'}
 MODEL_LABELS = {
-    "independent": "independent rounds",
-    "carried": "bursts span rounds",
+    "independent": "rounds minutes apart",
+    "carried": "rounds 0.5 s apart, bursts span them",
 }
+GRAY = "#8a8a8a"  # reference lines and keys, readable on both surfaces
+PANEL_WIDTH, PANEL_HEIGHT, GAP_X, LEFT, TOP = 290, 230, 84, 72, 196
 
 
-def render_svg(rows: list[dict], rates: list[SourceRates], path: Path) -> None:
+def carousel_label(carousel: int) -> str:
+    return "no carousel" if carousel == 0 else f"carousel of {carousel}"
+
+
+class Panel:
+    """One plot area: its position, its title, and helpers for the axes."""
+
+    def __init__(self, index: int, title: str, subtitle: str) -> None:
+        self.x = LEFT + index * (PANEL_WIDTH + GAP_X)
+        self.y = TOP
+        self.parts = [
+            f'<text class="ink" x="{self.x}" y="{self.y - 34}" font-weight="600">{title}</text>',
+            f'<text class="muted" x="{self.x}" y="{self.y - 16}">{subtitle}</text>',
+        ]
+
+    @property
+    def bottom(self) -> float:
+        return self.y + PANEL_HEIGHT
+
+    def grid(self, level: float, label: str | None) -> None:
+        self.parts.append(
+            f'<line class="grid" x1="{self.x}" y1="{level:.1f}" x2="{self.x + PANEL_WIDTH}" '
+            f'y2="{level:.1f}"/>'
+        )
+        if label is not None:
+            self.parts.append(
+                f'<text class="muted" x="{self.x - 8}" y="{level + 4:.1f}" text-anchor="end">'
+                f"{label}</text>"
+            )
+
+    def x_label(self, at: float, label: str) -> None:
+        self.parts.append(
+            f'<text class="muted" x="{at:.1f}" y="{self.bottom + 16}" text-anchor="middle">'
+            f"{label}</text>"
+        )
+
+    def axes(self, x_title: str, y_title: str | None = None) -> None:
+        self.parts.append(
+            f'<line class="axis" x1="{self.x}" y1="{self.bottom}" x2="{self.x + PANEL_WIDTH}" '
+            f'y2="{self.bottom}"/><text class="muted" x="{self.x + PANEL_WIDTH / 2}" '
+            f'y="{self.bottom + 40}" text-anchor="middle">{x_title}</text>'
+        )
+        if y_title:
+            self.parts.append(
+                f'<text class="muted" transform="translate({self.x - 52} '
+                f'{self.y + PANEL_HEIGHT / 2}) rotate(-90)" text-anchor="middle">{y_title}</text>'
+            )
+
+
+def hours_axis(panel: Panel, top_hours: int) -> Callable[[float], float]:
+    def y(hours: float) -> float:
+        return panel.bottom - hours / top_hours * PANEL_HEIGHT
+
+    for tick in range(0, top_hours + 1, 6):
+        panel.grid(y(tick), f"{tick} h")
+    return y
+
+
+def cost_panel(carousel_rows: list[dict]) -> Panel:
+    """Bytes a day against the worst wait after one lost delta, a line per carousel."""
+    panel = Panel(
+        0, "Bytes per day against one lost delta", "worst wait until the stream is right again"
+    )
+    rows = [r for r in carousel_rows if r["outage_hours"] == OUTAGES_HOURS[0]]
+    gb = [r["wire_bytes_per_day"] / 1e9 for r in rows]
+    # Room on the right for the label of the most expensive point.
+    x_low, x_high = math.log10(min(gb) / 1.5), math.log10(max(gb) * 4)
+    top_hours = math.ceil(max(r["lost_delta_recovery_worst_seconds"] for r in rows) / 3600 / 6) * 6
+
+    def x(value: float) -> float:
+        return panel.x + (math.log10(value) - x_low) / (x_high - x_low) * PANEL_WIDTH
+
+    y = hours_axis(panel, top_hours)
+    for exponent in range(math.floor(x_low), math.ceil(x_high) + 1):
+        for mantissa in (1, 2, 5):
+            value = mantissa * 10.0**exponent
+            if x_low <= math.log10(value) <= x_high:
+                panel.x_label(x(value), f"{value:g} GB" if value >= 1 else f"{value * 1000:g} MB")
+    for css, carousel in enumerate(CAROUSELS):
+        series = [r for r in rows if r["carousel"] == carousel]
+        points = [
+            (x(r["wire_bytes_per_day"] / 1e9), y(r["lost_delta_recovery_worst_seconds"] / 3600))
+            for r in series
+        ]
+        panel.parts += polylines(points, f's{css}" stroke-width="2" stroke-linejoin="round')
+        for r, (px, py) in zip(series, points, strict=True):
+            minutes = r["lost_delta_recovery_worst_seconds"] / 60
+            panel.parts.append(
+                f'<circle class="f{css} s{css}" cx="{px:.1f}" cy="{py:.1f}" r="4" '
+                f'stroke-width="2"><title>{carousel_label(carousel)}, snapshot every '
+                f"{r['interval_hours']} h: {r['wire_bytes_per_day'] / 1e6:.0f} MB a day "
+                f"({r['carousel_bytes_per_day'] / 1e6:.1f} MB of repeats); a lost delta is "
+                f"repaired within {minutes:.0f} min</title></circle>"
+            )
+            if carousel == 0:
+                panel.parts.append(
+                    f'<text class="ink" x="{px + 8:.1f}" y="{py - 8:.1f}">snapshot every '
+                    f"{r['interval_hours']} h</text>"
+                )
+    # The carousel's points all sit one cycle above the axis; one label for them.
+    lowest = max(y(r["lost_delta_recovery_worst_seconds"] / 3600) for r in rows)
+    panel.parts.append(
+        f'<text class="muted" x="{panel.x + 8}" y="{lowest - 12:.1f}">'
+        "with a carousel: within one cycle</text>"
+    )
+    panel.axes("bytes on the link per day (log scale)", "worst wait")
+    return panel
+
+
+def outage_panel(carousel_rows: list[dict]) -> Panel:
+    """Expected wait after a receiver outage, by snapshot interval, a line per carousel."""
+    outage = CHART_OUTAGE_HOURS
+    panel = Panel(
+        1,
+        f"After a {outage:g}-hour receiver outage",
+        "expected wait once it is back; dashed: worst case",
+    )
+    rows = [r for r in carousel_rows if r["outage_hours"] == outage]
+    hours = CAROUSEL_INTERVALS_HOURS
+    top_hours = math.ceil(max(r["outage_recovery_worst_seconds"] for r in rows) / 3600 / 6) * 6
+    y = hours_axis(panel, top_hours)
+
+    def x(index: int) -> float:
+        return panel.x + index / (len(hours) - 1) * PANEL_WIDTH
+
+    for index, h in enumerate(hours):
+        panel.x_label(x(index), f"{h} h")
+    worst = {r["interval_hours"]: r["outage_recovery_worst_seconds"] / 3600 for r in rows}
+    panel.parts += polylines(
+        [(x(i), y(worst[h])) for i, h in enumerate(hours)],
+        f'" style="stroke:{GRAY};fill:none" stroke-width="2" stroke-dasharray="5 4',
+    )
+    for css, carousel in enumerate(CAROUSELS):
+        series = {r["interval_hours"]: r for r in rows if r["carousel"] == carousel}
+        points = [
+            (x(i), y(series[h]["outage_recovery_expected_seconds"] / 3600))
+            for i, h in enumerate(hours)
+        ]
+        panel.parts += polylines(points, f's{css}" stroke-width="2" stroke-linejoin="round')
+        for h, (px, py) in zip(hours, points, strict=True):
+            r = series[h]
+            panel.parts.append(
+                f'<circle class="f{css} s{css}" cx="{px:.1f}" cy="{py:.1f}" r="4" '
+                f'stroke-width="2"><title>{carousel_label(carousel)}, snapshot every {h} h: '
+                f"{r['outage_recovery_expected_seconds'] / 3600:.2f} h on average, at worst "
+                f"{r['outage_recovery_worst_seconds'] / 3600:.1f} h; "
+                f"{r['outage_waits_for_snapshot'] * 100:.0f} % of outages end waiting for a "
+                "snapshot</title></circle>"
+            )
+    same = {
+        r["interval_hours"]: r["outage_recovery_expected_seconds"]
+        for r in rows
+        if r["carousel"] == CAROUSELS[-1]
+    }
+    if all(
+        same[r["interval_hours"]] == r["outage_recovery_expected_seconds"]
+        for r in rows
+        if r["carousel"] == CAROUSELS[1]
+    ):
+        # Both carousels cover every delta lost in an outage this short: one line.
+        panel.parts.append(
+            f'<text class="muted" x="{x(len(hours) - 1):.1f}" '
+            f'y="{y(same[hours[-1]] / 3600) - 12:.1f}" text-anchor="end">carousels of '
+            f"{CAROUSELS[1]} and {CAROUSELS[2]} coincide</text>"
+        )
+    panel.axes("snapshot interval")
+    return panel
+
+
+def stale_panel(rows: list[dict]) -> Panel:
+    """Without the carousel: time out of date per day, by interval, a line per channel."""
+    panel = Panel(
+        2, "Without the carousel: time out of date", "stream-minutes a day, all streams (log)"
+    )
     hours = INTERVALS_HOURS
-    first = [r for r in rows if r["round_model"] == ROUND_MODELS[0]]
-    cost = {r["interval_hours"]: r["wire_bytes_per_day"] / 1e9 for r in first}
-    worst = {r["interval_hours"]: r["worst_case_recovery_seconds"] / 3600 for r in first}
-    panel_width, panel_height, gap_x = 360, 240, 84
-    left, top = 72, 168
-    width = left + 2 * panel_width + gap_x + 32
-    height = top + panel_height + 64
+    series = {
+        (model, channel): {
+            r["interval_hours"]: r
+            for r in rows
+            if r["round_model"] == model and (r["loss_rate"], r["burst_length"]) == channel
+        }
+        for model in ROUND_MODELS
+        for channel in CHART_CHANNELS
+    }
+    values = [r["stale_stream_seconds_per_day"] / 60 for s in series.values() for r in s.values()]
+    low = math.floor(math.log10(min(values)))
+    high = max(math.ceil(math.log10(max(values))), low + 1)
+
+    def x(index: int) -> float:
+        return panel.x + index / (len(hours) - 1) * PANEL_WIDTH
+
+    def y(minutes: float) -> float:
+        return panel.bottom - (math.log10(minutes) - low) / (high - low) * PANEL_HEIGHT
+
+    for exponent in range(low, high + 1):
+        panel.grid(y(10.0**exponent), f"{10.0**exponent:g}" if (exponent - low) % 2 == 0 else None)
+    for index, h in enumerate(hours):
+        panel.x_label(x(index), f"{h} h")
+    for (model, channel), by_hour in series.items():
+        css = CHART_SLOTS[CHART_CHANNELS.index(channel)]
+        label = f"{channel[0] * 100:g} % loss, bursts of {channel[1]}"
+        points = [
+            (x(i), y(by_hour[h]["stale_stream_seconds_per_day"] / 60)) for i, h in enumerate(hours)
+        ]
+        panel.parts += polylines(
+            points,
+            f's{css}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"'
+            f'{DASHES[model]} data-model="{model}',
+        )
+        for h, (px, py) in zip(hours, points, strict=True):
+            r = by_hour[h]
+            fill = f"f{css}" if model == "independent" else "hollow"
+            panel.parts.append(
+                f'<circle class="{fill} s{css}" cx="{px:.1f}" cy="{py:.1f}" r="4" '
+                f'stroke-width="2"><title>{label}, {MODEL_LABELS[model]}, snapshot every '
+                f"{h} h: {r['stale_stream_seconds_per_day'] / 60:.3g} stream-minutes a day, "
+                f"{r['deltas_lost_per_day']:.3g} of {r['deltas_per_day']:.0f} deltas lost "
+                f"(each with chance {r['delta_failure']:.2g})</title></circle>"
+            )
+    panel.axes("snapshot interval")
+    return panel
+
+
+def legend(parts: list[str]) -> None:
+    """Carousel colors over the first two panels; channels and round models over the third."""
+    key_x = LEFT
+    for css, carousel in enumerate(CAROUSELS):
+        label = carousel_label(carousel)
+        parts.append(
+            f'<line class="s{css}" x1="{key_x}" y1="76" x2="{key_x + 18}" y2="76" '
+            f'stroke-width="2"/><text class="muted" x="{key_x + 24}" y="80">{label}</text>'
+        )
+        key_x += 24 + 6.6 * len(label) + 22
+    parts.append(
+        f'<line x1="{key_x}" y1="76" x2="{key_x + 18}" y2="76" style="stroke:{GRAY}" '
+        f'stroke-width="2" stroke-dasharray="5 4"/>'
+        f'<text class="muted" x="{key_x + 24}" y="80">worst case, any carousel</text>'
+    )
+    third = LEFT + 2 * (PANEL_WIDTH + GAP_X)
+    for row, channel in enumerate(CHART_CHANNELS):
+        y = 76 + 18 * row
+        parts.append(
+            f'<line class="s{CHART_SLOTS[row]}" x1="{third}" y1="{y}" x2="{third + 18}" '
+            f'y2="{y}" stroke-width="2"/><text class="muted" x="{third + 24}" y="{y + 4}">'
+            f"{channel[0] * 100:g} % loss, bursts of {channel[1]}</text>"
+        )
+    for row, model in enumerate(ROUND_MODELS):
+        y = 76 + 18 * (row + len(CHART_CHANNELS))
+        marker = f'style="stroke:{GRAY};fill:{GRAY}"'
+        if model != "independent":
+            marker = f'class="hollow" style="stroke:{GRAY}"'
+        parts.append(
+            f'<line x1="{third}" y1="{y}" x2="{third + 24}" y2="{y}" style="stroke:{GRAY}" '
+            f'stroke-width="2"{DASHES[model]}/>'
+            f'<circle {marker} cx="{third + 12}" cy="{y}" r="4" stroke-width="2"/>'
+            f'<text class="muted" x="{third + 30}" y="{y + 4}">{MODEL_LABELS[model]}</text>'
+        )
+
+
+def render_svg(
+    rows: list[dict], carousel_rows: list[dict], rates: list[SourceRates], path: Path
+) -> None:
+    width = LEFT + 3 * PANEL_WIDTH + 2 * GAP_X + 32
+    height = TOP + PANEL_HEIGHT + 64
     observed = sum(r.observed_seconds for r in rates) / len(rates) / 3600
     reads = sum(r.reads for r in rates)
-
     style = (
         ".chart{font:12px system-ui,-apple-system,'Segoe UI',sans-serif}"
         ".surface{fill:#ffffff}.ink{fill:#191919}.muted{fill:#666666}"
@@ -410,171 +823,25 @@ def render_svg(rows: list[dict], rates: list[SourceRates], path: Path) -> None:
         f'class="chart" role="img" aria-labelledby="title desc">',
         f"<style>{style}</style>",
         f'<rect class="surface" width="{width}" height="{height}"/>',
-        '<title id="title">Snapshot interval: bytes on the link against recovery</title>',
-        '<desc id="desc">Left: bytes sent per day, frames and parity included, against the '
-        "worst-case time for a stream to become correct after a lost delta, one point per "
-        "snapshot interval. Right: expected time streams spend out of date per day, by "
-        "snapshot interval, for three Gilbert-Elliott channels, with rounds independent or "
-        "bursts carried across rounds. The CSV next to this file has every value.</desc>",
-        f'<text class="ink" x="{left}" y="24" font-size="15" font-weight="600">'
-        "What a snapshot interval costs, and what it buys</text>",
-        f'<text class="muted" x="{left}" y="44">{len(rates)} sources, '
+        '<title id="title">Snapshot interval and delta carousel: bytes against recovery</title>',
+        '<desc id="desc">Left: bytes sent per day against the worst wait after one lost delta, '
+        "for snapshot intervals of 6, 12 and 24 hours, without a carousel and with carousels "
+        f"of {CAROUSELS[1]} and {CAROUSELS[2]} deltas. Middle: expected and worst wait after "
+        f"a {CHART_OUTAGE_HOURS:g}-hour receiver outage. Right: without the carousel, expected "
+        "time streams spend out of date per day under two Gilbert-Elliott channels, with "
+        "rounds minutes apart or 0.5 s apart. The CSV files next to this file have every "
+        "value.</desc>",
+        f'<text class="ink" x="{LEFT}" y="24" font-size="15" font-weight="600">'
+        "What a snapshot interval and a delta carousel cost, and what they buy</text>",
+        f'<text class="muted" x="{LEFT}" y="44">{len(rates)} sources, '
         f"{sum(r.shards for r in rates)} streams; change rates from {reads} measured "
         f"interval{'s' if reads > 1 else ''} ({observed:.1f} h per source); "
-        f"{first[0]['deltas_per_day']:.0f} deltas a day. Delta loss computed exactly at delta "
-        "size.</text>",
+        f"{rows[0]['deltas_per_day']:.0f} deltas a day. Bytes include frames, parity and "
+        "every round.</text>",
     ]
-
-    # Left panel: cost against worst-case recovery.
-    x0, y0 = left, top
-    gb = [cost[h] for h in hours]
-    # Room on the right for the label of the most expensive point.
-    x_low, x_high = math.log10(min(gb) / 1.6), math.log10(max(gb) * 3.5)
-    y_high = math.ceil(max(worst.values()) / 6) * 6
-
-    def lx(value: float) -> float:
-        return x0 + (math.log10(value) - x_low) / (x_high - x_low) * panel_width
-
-    def ly(value: float) -> float:
-        return y0 + panel_height - value / y_high * panel_height
-
-    parts.append(
-        f'<text class="ink" x="{x0}" y="{y0 - 34}" font-weight="600">'
-        "Bytes per day against worst-case recovery</text>"
-        f'<text class="muted" x="{x0}" y="{y0 - 16}">one point per snapshot interval; '
-        "frames and parity included</text>"
-    )
-    for tick in range(0, y_high + 1, 6):
-        parts.append(
-            f'<line class="grid" x1="{x0}" y1="{ly(tick):.1f}" x2="{x0 + panel_width}" '
-            f'y2="{ly(tick):.1f}"/><text class="muted" x="{x0 - 8}" y="{ly(tick) + 4:.1f}" '
-            f'text-anchor="end">{tick} h</text>'
-        )
-    for exponent in range(math.floor(x_low), math.ceil(x_high) + 1):
-        for mantissa in (1, 2, 5):
-            value = mantissa * 10.0**exponent
-            if x_low <= math.log10(value) <= x_high:
-                label = f"{value:g} GB" if value >= 1 else f"{value * 1000:g} MB"
-                parts.append(
-                    f'<text class="muted" x="{lx(value):.1f}" y="{y0 + panel_height + 16}" '
-                    f'text-anchor="middle">{label}</text>'
-                )
-    parts.append(
-        f'<line class="axis" x1="{x0}" y1="{y0 + panel_height}" x2="{x0 + panel_width}" '
-        f'y2="{y0 + panel_height}"/>'
-    )
-    points = [(lx(cost[h]), ly(worst[h])) for h in hours]
-    parts += polylines(points, 's0" stroke-width="2" stroke-linejoin="round')
-    for h, (px, py) in zip(hours, points, strict=True):
-        parts.append(
-            f'<circle class="f0 s0" cx="{px:.1f}" cy="{py:.1f}" r="4" stroke-width="2">'
-            f"<title>snapshot every {h} h: {cost[h]:.3g} GB a day; a lost delta is repaired "
-            f"within {worst[h]:.2f} h</title></circle>"
-            f'<text class="ink" x="{px + 8:.1f}" y="{py - 8:.1f}">every {h} h, '
-            f"{cost[h]:.2g} GB</text>"
-        )
-    parts.append(
-        f'<text class="muted" x="{x0 + panel_width / 2}" y="{y0 + panel_height + 40}" '
-        'text-anchor="middle">bytes on the link per day (log scale)</text>'
-        f'<text class="muted" transform="translate({x0 - 52} {y0 + panel_height / 2}) '
-        'rotate(-90)" text-anchor="middle">worst-case recovery</text>'
-    )
-
-    # Right panel: expected stale time per day, by interval; color is the channel, the line
-    # style the round model.
-    x1 = left + panel_width + gap_x
-    series = {
-        (model, channel): {
-            r["interval_hours"]: r
-            for r in rows
-            if r["round_model"] == model and (r["loss_rate"], r["burst_length"]) == channel
-        }
-        for model in ROUND_MODELS
-        for channel in CHART_CHANNELS
-    }
-    values = [r["stale_stream_seconds_per_day"] / 60 for s in series.values() for r in s.values()]
-    low = math.floor(math.log10(min(values)))
-    high = max(math.ceil(math.log10(max(values))), low + 1)
-
-    def rx(index: int) -> float:
-        return x1 + index / (len(hours) - 1) * panel_width
-
-    def ry(minutes: float) -> float:
-        return y0 + panel_height - (math.log10(minutes) - low) / (high - low) * panel_height
-
-    parts.append(
-        f'<text class="ink" x="{x1}" y="{y0 - 34}" font-weight="600">'
-        "Expected time out of date per day</text>"
-        f'<text class="muted" x="{x1}" y="{y0 - 16}">stream-minutes, summed over all '
-        "streams (log scale)</text>"
-    )
-    for exponent in range(low, high + 1):
-        level = ry(10.0**exponent)
-        parts.append(
-            f'<line class="grid" x1="{x1}" y1="{level:.1f}" x2="{x1 + panel_width}" '
-            f'y2="{level:.1f}"/>'
-        )
-        if (exponent - low) % 2 == 0:
-            parts.append(
-                f'<text class="muted" x="{x1 - 8}" y="{level + 4:.1f}" text-anchor="end">'
-                f"{10.0**exponent:g}</text>"
-            )
-    parts.append(
-        f'<line class="axis" x1="{x1}" y1="{y0 + panel_height}" x2="{x1 + panel_width}" '
-        f'y2="{y0 + panel_height}"/>'
-    )
-    for index, h in enumerate(hours):
-        parts.append(
-            f'<text class="muted" x="{rx(index):.1f}" y="{y0 + panel_height + 16}" '
-            f'text-anchor="middle">{h} h</text>'
-        )
-    # Legend: channels by color in one column, round models by line style in the next.
-    for row, (loss, burst) in enumerate(CHART_CHANNELS):
-        y = 70 + 18 * row
-        parts.append(
-            f'<line class="s{row + 1}" x1="{x1}" y1="{y}" x2="{x1 + 18}" y2="{y}" '
-            f'stroke-width="2"/><text class="muted" x="{x1 + 24}" y="{y + 4}">'
-            f"{loss * 100:g} % loss, bursts of {burst}</text>"
-        )
-    for row, model in enumerate(ROUND_MODELS):
-        y = 70 + 18 * row
-        key_x = x1 + 200
-        # A neutral gray key: filled points for independent rounds, hollow ones otherwise.
-        marker = 'style="stroke:#8a8a8a;fill:#8a8a8a"'
-        if model != "independent":
-            marker = 'class="hollow" style="stroke:#8a8a8a"'
-        parts.append(
-            f'<line x1="{key_x}" y1="{y}" x2="{key_x + 24}" y2="{y}" '
-            f'style="stroke:#8a8a8a" stroke-width="2"{DASHES[model]}/>'
-            f'<circle {marker} cx="{key_x + 12}" cy="{y}" r="4" stroke-width="2"/>'
-            f'<text class="muted" x="{key_x + 30}" y="{y + 4}">{MODEL_LABELS[model]}</text>'
-        )
-    for (model, channel), points_by_hour in series.items():
-        css = CHART_CHANNELS.index(channel) + 1
-        label = f"{channel[0] * 100:g} % loss, bursts of {channel[1]}"
-        points = [
-            (rx(i), ry(points_by_hour[h]["stale_stream_seconds_per_day"] / 60))
-            for i, h in enumerate(hours)
-        ]
-        parts += polylines(
-            points,
-            f's{css}" stroke-width="2" stroke-linejoin="round" '
-            f'stroke-linecap="round"{DASHES[model]} data-model="{model}',
-        )
-        for h, (px, py) in zip(hours, points, strict=True):
-            row = points_by_hour[h]
-            fill = f"f{css}" if model == "independent" else "hollow"
-            parts.append(
-                f'<circle class="{fill} s{css}" cx="{px:.1f}" cy="{py:.1f}" r="4" '
-                f'stroke-width="2"><title>{label}, {MODEL_LABELS[model]}, snapshot every '
-                f"{h} h: {row['stale_stream_seconds_per_day'] / 60:.3g} stream-minutes a day, "
-                f"{row['deltas_lost_per_day']:.3g} of {row['deltas_per_day']:.0f} deltas lost "
-                f"(each with chance {row['delta_failure']:.2g})</title></circle>"
-            )
-    parts.append(
-        f'<text class="muted" x="{x1 + panel_width / 2}" y="{y0 + panel_height + 40}" '
-        'text-anchor="middle">snapshot interval</text>'
-    )
+    legend(parts)
+    for panel in (cost_panel(carousel_rows), outage_panel(carousel_rows), stale_panel(rows)):
+        parts += panel.parts
     parts.append("</svg>")
     path.write_text("\n".join(parts) + "\n", encoding="utf-8", newline="\n")
 
@@ -593,9 +860,11 @@ def main(argv: list[str] | None = None) -> int:
     rates = [source_rates(name, entries[name], config) for name in sources]
     snapshots = snapshot_failures(args.bursts, config.send.rounds)
     rows = tradeoff(rates, config, snapshots)
+    carousel_rows = carousel_tradeoff(rates, config)
     args.out.mkdir(parents=True, exist_ok=True)
     write_csv(rows, args.out / "snapshot_tradeoff.csv")
-    render_svg(rows, rates, args.out / "snapshot_tradeoff.svg")
+    write_csv(carousel_rows, args.out / "snapshot_carousel.csv")
+    render_svg(rows, carousel_rows, rates, args.out / "snapshot_tradeoff.svg")
     for r in rates:
         per_day, size = delta_payload(r)
         print(
@@ -604,7 +873,7 @@ def main(argv: list[str] | None = None) -> int:
             f"{r.bytes_per_object:.0f} B/object, snapshot {r.snapshot_bytes:,.0f} B/stream, "
             f"{per_day:.1f} deltas/stream/day of {size:.0f} B"
         )
-    print(f"{len(rows)} points -> {args.out / 'snapshot_tradeoff.csv'}")
+    print(f"{len(rows) + len(carousel_rows)} points -> {args.out}")
     return 0
 
 

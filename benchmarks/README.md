@@ -97,10 +97,13 @@ What it shows:
 
 ## Snapshot interval: `snapshot_tradeoff.py`
 
-A lost delta cannot be asked for again. Its stream stops at the gap, and it is correct again
-only when its next snapshot arrives. The snapshot interval sets both how long that takes and
-how many bytes the link carries. The script measures both for intervals of 1, 6, 12 and 24
-hours, from how fast real feeds change.
+A lost delta cannot be asked for again. Without help, its stream stops at the gap, and it is
+correct again only when its next snapshot arrives. The snapshot interval sets both how long
+that takes and how many bytes the link carries. The delta carousel
+([ADR 8](../docs/adr/0008-spread-rounds-and-delta-carousel.md)) repeats recent deltas every
+cycle to shorten the wait, at a cost of its own. The script measures all of it from how fast
+real feeds change: snapshot intervals of 1, 6, 12 and 24 hours without the carousel, and
+carousels of 0, 4 and 8 deltas with intervals of 6, 12 and 24 hours.
 
 - **Change rate.** Every full read appends a line to the low side's `delta-log.jsonl`
   ([configuration](../docs/configuration.md#loop-and-limits)). The script pools all of them:
@@ -112,9 +115,9 @@ hours, from how fast real feeds change.
   own size, since a delta is a block or two rather than 3 MiB.
   - The chance of loss is computed exactly: every loss pattern of a round is enumerated,
     and the result is checked against simulation.
-  - Two models: *independent* rounds, because the sender pauses 0.5 s between rounds,
-    far longer than these bursts; and bursts that *span* rounds, for a link whose outages
-    last longer than the pause.
+  - Two models: *independent* rounds, as a delta's rounds go out 0, 30 and 300 seconds
+    apart, far longer than these bursts; and bursts that *span* rounds, as they did when
+    every round followed the last after 0.5 s.
   - Snapshot loss is read from `fec_bursts.csv`.
 
 ```bash
@@ -124,7 +127,9 @@ python benchmarks/snapshot_tradeoff.py --log delta-log.jsonl --out benchmarks/re
 
 [`data/delta-log.jsonl`](data/delta-log.jsonl) is the sample: the log lines `run-low` writes
 for two full reads of each export, 9.6 hours apart (12 December 2026). It holds counts and
-sizes only. [`results/snapshot_tradeoff.csv`](results/snapshot_tradeoff.csv) has every point.
+sizes only. [`results/snapshot_tradeoff.csv`](results/snapshot_tradeoff.csv) has every point
+without the carousel, and [`results/snapshot_carousel.csv`](results/snapshot_carousel.csv)
+every point with it.
 
 ![Snapshot interval against bytes and recovery](results/snapshot_tradeoff.svg)
 
@@ -132,7 +137,7 @@ sizes only. [`results/snapshot_tradeoff.csv`](results/snapshot_tradeoff.csv) has
 gzip; URLhaus changed 41.5 an hour, at 64 bytes each. Read hourly over 12 streams, that makes
 287 deltas a day of 0.5 to 1.1 KB each.
 
-**Cost and recovery**, 12 streams, 3 rounds:
+**Cost and recovery without the carousel**, 12 streams, 3 rounds:
 
 | snapshot every | on the link per day | of which snapshots | worst-case recovery |
 |---------------:|--------------------:|-------------------:|--------------------:|
@@ -168,11 +173,53 @@ What it shows:
   frames per round. A burst that outlasts the pause takes the same frames in all three rounds,
   and the delta is lost: at 1 % loss in bursts of 10, a delta is lost 5000 times more often
   than with independent rounds. Snapshots spread over thousands of frames and are not hit
-  this way. Where outages last seconds, spacing the rounds further apart helps small transfers
-  most.
+  this way. This is why a delta's rounds now go out minutes apart.
 - **The interval matters only once deltas get lost.** With independent rounds and up to 2 %
   loss, streams spend under two minutes a day out of date at any interval. The interval then
   mostly sets the worst case, which is the number an operator has to plan for.
+
+### With the delta carousel
+
+Every cycle (15 minutes), each stream repeats its last *N* deltas since its latest snapshot,
+once each. A repeat is one round of a small transfer. The tables count the repeats in the
+bytes, and assume that one copy of each repeated delta arrives.
+
+- **One lost delta.** At worst, the stream waits until the copy in the next cycle.
+- **Receiver outage.** The outage may start at any point of the snapshot interval. If a
+  snapshot fell into the outage, the stream needs the next one. Otherwise it lost one delta
+  per read in the outage: if there are *N* or fewer, the next cycle repeats them all;
+  otherwise it waits for the snapshot as well.
+
+| N | snapshot every | on the link per day | of which repeats | one lost delta, at worst | 15-min outage | 1-hour outage | 4-hour outage |
+|--:|---------------:|--------------------:|-----------------:|-------------------------:|--------------:|--------------:|--------------:|
+| 0 | 6 h            | 472 MB              | 0                | 6 h 15 min               | 56 min        | 3.0 h         | 3.0 h         |
+| 0 | 12 h           | 238 MB              | 0                | 12 h 15 min              | 1.7 h         | 6.0 h         | 6.0 h         |
+| 0 | 24 h           | 121 MB              | 0                | 24 h 15 min              | 3.2 h         | 12 h          | 12 h          |
+| 4 | 6 h            | 484 MB              | 12 MB            | 15 min                   | 16 min        | 1.0 h         | 2.7 h         |
+| 4 | 12 h           | 254 MB              | 16 MB            | 15 min                   | 17 min        | 1.1 h         | 3.4 h         |
+| 4 | 24 h           | 139 MB              | 19 MB            | 15 min                   | 17 min        | 1.1 h         | 3.8 h         |
+| 8 | 6 h            | 485 MB              | 13 MB            | 15 min                   | 16 min        | 1.0 h         | 2.7 h         |
+| 8 | 12 h           | 264 MB              | 26 MB            | 15 min                   | 17 min        | 1.1 h         | 3.4 h         |
+| 8 | 24 h           | 154 MB              | 34 MB            | 15 min                   | 17 min        | 1.1 h         | 3.8 h         |
+
+The outage columns give the expected wait after the receiver comes back. The worst case
+equals the snapshot interval for every *N*: an outage that spans a stream's snapshot
+leaves the stream waiting for the next one.
+
+What it shows:
+
+- **The carousel removes the snapshot interval from the cost of a lost delta.** With any
+  *N* ≥ 1, one lost delta costs one cycle instead of up to a whole interval. The repeats add
+  3 % to a day's bytes at 6 hours, and up to 28 % at 24 hours with *N* = 8. A day of repeats
+  is still smaller than a day of snapshots at any interval.
+- **A long interval with a carousel is cheaper than a short one without.** Snapshots every
+  24 hours with *N* = 4 cost 139 MB a day, against 472 MB for every 6 hours without the
+  carousel. The worst wait after a lost delta drops from 6 hours to 15 minutes, and the
+  expected wait after a 1-hour outage from 3 hours to 1.1 hours. What it does not change is
+  the worst case after an outage: it still equals the interval.
+- **N only needs to cover the outages worth bridging.** Streams change at most once per
+  hourly read, so *N* = 4 already covers a 4-hour outage. *N* = 8 costs more at long
+  intervals and helps only with outages of 5 to 8 hours that miss the snapshot.
 
 The sample covers one pair of reads. Once a few days of `delta-log.jsonl` have been
 collected, pass the log with `--log` and rerun the script.

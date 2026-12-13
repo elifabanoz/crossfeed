@@ -1,81 +1,122 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 908 472" class="chart" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1142 490" class="chart" role="img" aria-labelledby="title desc">
 <style>.chart{font:12px system-ui,-apple-system,'Segoe UI',sans-serif}.surface{fill:#ffffff}.ink{fill:#191919}.muted{fill:#666666}.grid{stroke:#e7e7e7;stroke-width:1}.axis{stroke:#c2c2c2;stroke-width:1}.hollow{fill:#ffffff}.s0{stroke:#257de0;fill:none}.f0{fill:#257de0}.s1{stroke:#f47230;fill:none}.f1{fill:#f47230}.s2{stroke:#00b894;fill:none}.f2{fill:#00b894}.s3{stroke:#f2a600;fill:none}.f3{fill:#f2a600}.s4{stroke:#ee7fac;fill:none}.f4{fill:#ee7fac}@media (prefers-color-scheme: dark){.surface{fill:#191919}.ink{fill:#efefef}.muted{fill:#9c9c9c}.grid{stroke:#303030}.axis{stroke:#474747}.hollow{fill:#191919}.s0{stroke:#338ced}.f0{fill:#338ced}.s1{stroke:#e76624}.f1{fill:#e76624}.s2{stroke:#00a888}.f2{fill:#00a888}.s3{stroke:#d28e05}.f3{fill:#d28e05}.s4{stroke:#e24d8b}.f4{fill:#e24d8b}}</style>
-<rect class="surface" width="908" height="472"/>
-<title id="title">Snapshot interval: bytes on the link against recovery</title>
-<desc id="desc">Left: bytes sent per day, frames and parity included, against the worst-case time for a stream to become correct after a lost delta, one point per snapshot interval. Right: expected time streams spend out of date per day, by snapshot interval, for three Gilbert-Elliott channels, with rounds independent or bursts carried across rounds. The CSV next to this file has every value.</desc>
-<text class="ink" x="72" y="24" font-size="15" font-weight="600">What a snapshot interval costs, and what it buys</text>
-<text class="muted" x="72" y="44">2 sources, 12 streams; change rates from 2 measured intervals (9.6 h per source); 287 deltas a day. Delta loss computed exactly at delta size.</text>
-<text class="ink" x="72" y="134" font-weight="600">Bytes per day against worst-case recovery</text><text class="muted" x="72" y="152">one point per snapshot interval; frames and parity included</text>
-<line class="grid" x1="72" y1="408.0" x2="432" y2="408.0"/><text class="muted" x="64" y="412.0" text-anchor="end">0 h</text>
-<line class="grid" x1="72" y1="360.0" x2="432" y2="360.0"/><text class="muted" x="64" y="364.0" text-anchor="end">6 h</text>
-<line class="grid" x1="72" y1="312.0" x2="432" y2="312.0"/><text class="muted" x="64" y="316.0" text-anchor="end">12 h</text>
-<line class="grid" x1="72" y1="264.0" x2="432" y2="264.0"/><text class="muted" x="64" y="268.0" text-anchor="end">18 h</text>
-<line class="grid" x1="72" y1="216.0" x2="432" y2="216.0"/><text class="muted" x="64" y="220.0" text-anchor="end">24 h</text>
-<line class="grid" x1="72" y1="168.0" x2="432" y2="168.0"/><text class="muted" x="64" y="172.0" text-anchor="end">30 h</text>
-<text class="muted" x="92.8" y="424" text-anchor="middle">100 MB</text>
-<text class="muted" x="144.0" y="424" text-anchor="middle">200 MB</text>
-<text class="muted" x="211.7" y="424" text-anchor="middle">500 MB</text>
-<text class="muted" x="263.0" y="424" text-anchor="middle">1 GB</text>
-<text class="muted" x="314.2" y="424" text-anchor="middle">2 GB</text>
-<text class="muted" x="382.0" y="424" text-anchor="middle">5 GB</text>
-<line class="axis" x1="72" y1="408" x2="432" y2="408"/>
-<polyline class="s0" stroke-width="2" stroke-linejoin="round" points="339.4,398.0 207.4,358.0 156.8,310.0 106.7,214.0"/>
-<circle class="f0 s0" cx="339.4" cy="398.0" r="4" stroke-width="2"><title>snapshot every 1 h: 2.81 GB a day; a lost delta is repaired within 1.25 h</title></circle><text class="ink" x="347.4" y="390.0">every 1 h, 2.8 GB</text>
-<circle class="f0 s0" cx="207.4" cy="358.0" r="4" stroke-width="2"><title>snapshot every 6 h: 0.472 GB a day; a lost delta is repaired within 6.25 h</title></circle><text class="ink" x="215.4" y="350.0">every 6 h, 0.47 GB</text>
-<circle class="f0 s0" cx="156.8" cy="310.0" r="4" stroke-width="2"><title>snapshot every 12 h: 0.238 GB a day; a lost delta is repaired within 12.25 h</title></circle><text class="ink" x="164.8" y="302.0">every 12 h, 0.24 GB</text>
-<circle class="f0 s0" cx="106.7" cy="214.0" r="4" stroke-width="2"><title>snapshot every 24 h: 0.121 GB a day; a lost delta is repaired within 24.25 h</title></circle><text class="ink" x="114.7" y="206.0">every 24 h, 0.12 GB</text>
-<text class="muted" x="252.0" y="448" text-anchor="middle">bytes on the link per day (log scale)</text><text class="muted" transform="translate(20 288.0) rotate(-90)" text-anchor="middle">worst-case recovery</text>
-<text class="ink" x="516" y="134" font-weight="600">Expected time out of date per day</text><text class="muted" x="516" y="152">stream-minutes, summed over all streams (log scale)</text>
-<line class="grid" x1="516" y1="408.0" x2="876" y2="408.0"/>
-<text class="muted" x="508" y="412.0" text-anchor="end">0.01</text>
-<line class="grid" x1="516" y1="368.0" x2="876" y2="368.0"/>
-<line class="grid" x1="516" y1="328.0" x2="876" y2="328.0"/>
-<text class="muted" x="508" y="332.0" text-anchor="end">1</text>
-<line class="grid" x1="516" y1="288.0" x2="876" y2="288.0"/>
-<line class="grid" x1="516" y1="248.0" x2="876" y2="248.0"/>
-<text class="muted" x="508" y="252.0" text-anchor="end">100</text>
-<line class="grid" x1="516" y1="208.0" x2="876" y2="208.0"/>
-<line class="grid" x1="516" y1="168.0" x2="876" y2="168.0"/>
-<text class="muted" x="508" y="172.0" text-anchor="end">10000</text>
-<line class="axis" x1="516" y1="408" x2="876" y2="408"/>
-<text class="muted" x="516.0" y="424" text-anchor="middle">1 h</text>
-<text class="muted" x="636.0" y="424" text-anchor="middle">6 h</text>
-<text class="muted" x="756.0" y="424" text-anchor="middle">12 h</text>
-<text class="muted" x="876.0" y="424" text-anchor="middle">24 h</text>
-<line class="s1" x1="516" y1="70" x2="534" y2="70" stroke-width="2"/><text class="muted" x="540" y="74">1 % loss, bursts of 10</text>
-<line class="s2" x1="516" y1="88" x2="534" y2="88" stroke-width="2"/><text class="muted" x="540" y="92">5 % loss, bursts of 10</text>
-<line class="s3" x1="516" y1="106" x2="534" y2="106" stroke-width="2"/><text class="muted" x="540" y="110">5 % loss, bursts of 80</text>
-<line x1="716" y1="70" x2="740" y2="70" style="stroke:#8a8a8a" stroke-width="2"/><circle style="stroke:#8a8a8a;fill:#8a8a8a" cx="728" cy="70" r="4" stroke-width="2"/><text class="muted" x="746" y="74">independent rounds</text>
-<line x1="716" y1="88" x2="740" y2="88" style="stroke:#8a8a8a" stroke-width="2" stroke-dasharray="5 4"/><circle class="hollow" style="stroke:#8a8a8a" cx="728" cy="88" r="4" stroke-width="2"/><text class="muted" x="746" y="92">bursts span rounds</text>
-<polyline class="s1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" data-model="independent" points="516.0,405.7 636.0,386.6 756.0,376.4 876.0,365.3"/>
-<circle class="f1 s1" cx="516.0" cy="405.7" r="4" stroke-width="2"><title>1 % loss, bursts of 10, independent rounds, snapshot every 1 h: 0.0114 stream-minutes a day, 0.000153 of 287 deltas lost (each with chance 5.3e-07)</title></circle>
-<circle class="f1 s1" cx="636.0" cy="386.6" r="4" stroke-width="2"><title>1 % loss, bursts of 10, independent rounds, snapshot every 6 h: 0.0343 stream-minutes a day, 0.000153 of 287 deltas lost (each with chance 5.3e-07)</title></circle>
-<circle class="f1 s1" cx="756.0" cy="376.4" r="4" stroke-width="2"><title>1 % loss, bursts of 10, independent rounds, snapshot every 12 h: 0.0618 stream-minutes a day, 0.000153 of 287 deltas lost (each with chance 5.3e-07)</title></circle>
-<circle class="f1 s1" cx="876.0" cy="365.3" r="4" stroke-width="2"><title>1 % loss, bursts of 10, independent rounds, snapshot every 24 h: 0.117 stream-minutes a day, 0.000153 of 287 deltas lost (each with chance 5.3e-07)</title></circle>
-<polyline class="s2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" data-model="independent" points="516.0,321.7 636.0,302.6 756.0,292.4 876.0,281.4"/>
-<circle class="f2 s2" cx="516.0" cy="321.7" r="4" stroke-width="2"><title>5 % loss, bursts of 10, independent rounds, snapshot every 1 h: 1.44 stream-minutes a day, 0.0191 of 287 deltas lost (each with chance 6.7e-05)</title></circle>
-<circle class="f2 s2" cx="636.0" cy="302.6" r="4" stroke-width="2"><title>5 % loss, bursts of 10, independent rounds, snapshot every 6 h: 4.31 stream-minutes a day, 0.0191 of 287 deltas lost (each with chance 6.7e-05)</title></circle>
-<circle class="f2 s2" cx="756.0" cy="292.4" r="4" stroke-width="2"><title>5 % loss, bursts of 10, independent rounds, snapshot every 12 h: 7.75 stream-minutes a day, 0.0191 of 287 deltas lost (each with chance 6.7e-05)</title></circle>
-<circle class="f2 s2" cx="876.0" cy="281.4" r="4" stroke-width="2"><title>5 % loss, bursts of 10, independent rounds, snapshot every 24 h: 14.6 stream-minutes a day, 0.0191 of 287 deltas lost (each with chance 6.7e-05)</title></circle>
-<polyline class="s3" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" data-model="independent" points="516.0,312.1 636.0,293.0 756.0,282.8 876.0,271.8"/>
-<circle class="f3 s3" cx="516.0" cy="312.1" r="4" stroke-width="2"><title>5 % loss, bursts of 80, independent rounds, snapshot every 1 h: 2.5 stream-minutes a day, 0.0333 of 287 deltas lost (each with chance 0.00012)</title></circle>
-<circle class="f3 s3" cx="636.0" cy="293.0" r="4" stroke-width="2"><title>5 % loss, bursts of 80, independent rounds, snapshot every 6 h: 7.48 stream-minutes a day, 0.0333 of 287 deltas lost (each with chance 0.00012)</title></circle>
-<circle class="f3 s3" cx="756.0" cy="282.8" r="4" stroke-width="2"><title>5 % loss, bursts of 80, independent rounds, snapshot every 12 h: 13.5 stream-minutes a day, 0.0333 of 287 deltas lost (each with chance 0.00012)</title></circle>
-<circle class="f3 s3" cx="876.0" cy="271.8" r="4" stroke-width="2"><title>5 % loss, bursts of 80, independent rounds, snapshot every 24 h: 25.4 stream-minutes a day, 0.0333 of 287 deltas lost (each with chance 0.00012)</title></circle>
-<polyline class="s1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4" data-model="carried" points="516.0,256.6 636.0,237.6 756.0,227.5 876.0,216.7"/>
-<circle class="hollow s1" cx="516.0" cy="256.6" r="4" stroke-width="2"><title>1 % loss, bursts of 10, bursts span rounds, snapshot every 1 h: 60.9 stream-minutes a day, 0.812 of 287 deltas lost (each with chance 0.0028)</title></circle>
-<circle class="hollow s1" cx="636.0" cy="237.6" r="4" stroke-width="2"><title>1 % loss, bursts of 10, bursts span rounds, snapshot every 6 h: 182 stream-minutes a day, 0.812 of 287 deltas lost (each with chance 0.0028)</title></circle>
-<circle class="hollow s1" cx="756.0" cy="227.5" r="4" stroke-width="2"><title>1 % loss, bursts of 10, bursts span rounds, snapshot every 12 h: 325 stream-minutes a day, 0.812 of 287 deltas lost (each with chance 0.0028)</title></circle>
-<circle class="hollow s1" cx="876.0" cy="216.7" r="4" stroke-width="2"><title>1 % loss, bursts of 10, bursts span rounds, snapshot every 24 h: 608 stream-minutes a day, 0.812 of 287 deltas lost (each with chance 0.0028)</title></circle>
-<polyline class="s2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4" data-model="carried" points="516.0,228.5 636.0,209.9 756.0,200.1 876.0,190.1"/>
-<circle class="hollow s2" cx="516.0" cy="228.5" r="4" stroke-width="2"><title>5 % loss, bursts of 10, bursts span rounds, snapshot every 1 h: 307 stream-minutes a day, 4.09 of 287 deltas lost (each with chance 0.014)</title></circle>
-<circle class="hollow s2" cx="636.0" cy="209.9" r="4" stroke-width="2"><title>5 % loss, bursts of 10, bursts span rounds, snapshot every 6 h: 898 stream-minutes a day, 4.09 of 287 deltas lost (each with chance 0.014)</title></circle>
-<circle class="hollow s2" cx="756.0" cy="200.1" r="4" stroke-width="2"><title>5 % loss, bursts of 10, bursts span rounds, snapshot every 12 h: 1.57e+03 stream-minutes a day, 4.09 of 287 deltas lost (each with chance 0.014)</title></circle>
-<circle class="hollow s2" cx="876.0" cy="190.1" r="4" stroke-width="2"><title>5 % loss, bursts of 10, bursts span rounds, snapshot every 24 h: 2.81e+03 stream-minutes a day, 4.09 of 287 deltas lost (each with chance 0.014)</title></circle>
-<polyline class="s3" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4" data-model="carried" points="516.0,209.3 636.0,191.5 756.0,182.7 876.0,174.4"/>
-<circle class="hollow s3" cx="516.0" cy="209.3" r="4" stroke-width="2"><title>5 % loss, bursts of 80, bursts span rounds, snapshot every 1 h: 926 stream-minutes a day, 12.3 of 287 deltas lost (each with chance 0.043)</title></circle>
-<circle class="hollow s3" cx="636.0" cy="191.5" r="4" stroke-width="2"><title>5 % loss, bursts of 80, bursts span rounds, snapshot every 6 h: 2.58e+03 stream-minutes a day, 12.3 of 287 deltas lost (each with chance 0.043)</title></circle>
-<circle class="hollow s3" cx="756.0" cy="182.7" r="4" stroke-width="2"><title>5 % loss, bursts of 80, bursts span rounds, snapshot every 12 h: 4.28e+03 stream-minutes a day, 12.3 of 287 deltas lost (each with chance 0.043)</title></circle>
-<circle class="hollow s3" cx="876.0" cy="174.4" r="4" stroke-width="2"><title>5 % loss, bursts of 80, bursts span rounds, snapshot every 24 h: 6.94e+03 stream-minutes a day, 12.3 of 287 deltas lost (each with chance 0.043)</title></circle>
-<text class="muted" x="696.0" y="448" text-anchor="middle">snapshot interval</text>
+<rect class="surface" width="1142" height="490"/>
+<title id="title">Snapshot interval and delta carousel: bytes against recovery</title>
+<desc id="desc">Left: bytes sent per day against the worst wait after one lost delta, for snapshot intervals of 6, 12 and 24 hours, without a carousel and with carousels of 4 and 8 deltas. Middle: expected and worst wait after a 1-hour receiver outage. Right: without the carousel, expected time streams spend out of date per day under two Gilbert-Elliott channels, with rounds minutes apart or 0.5 s apart. The CSV files next to this file have every value.</desc>
+<text class="ink" x="72" y="24" font-size="15" font-weight="600">What a snapshot interval and a delta carousel cost, and what they buy</text>
+<text class="muted" x="72" y="44">2 sources, 12 streams; change rates from 2 measured intervals (9.6 h per source); 287 deltas a day. Bytes include frames, parity and every round.</text>
+<line class="s0" x1="72" y1="76" x2="90" y2="76" stroke-width="2"/><text class="muted" x="96" y="80">no carousel</text>
+<line class="s1" x1="190.6" y1="76" x2="208.6" y2="76" stroke-width="2"/><text class="muted" x="214.6" y="80">carousel of 4</text>
+<line class="s2" x1="322.4" y1="76" x2="340.4" y2="76" stroke-width="2"/><text class="muted" x="346.4" y="80">carousel of 8</text>
+<line x1="454.2" y1="76" x2="472.2" y2="76" style="stroke:#8a8a8a" stroke-width="2" stroke-dasharray="5 4"/><text class="muted" x="478.2" y="80">worst case, any carousel</text>
+<line class="s3" x1="820" y1="76" x2="838" y2="76" stroke-width="2"/><text class="muted" x="844" y="80">1 % loss, bursts of 10</text>
+<line class="s4" x1="820" y1="94" x2="838" y2="94" stroke-width="2"/><text class="muted" x="844" y="98">5 % loss, bursts of 80</text>
+<line x1="820" y1="112" x2="844" y2="112" style="stroke:#8a8a8a" stroke-width="2"/><circle style="stroke:#8a8a8a;fill:#8a8a8a" cx="832" cy="112" r="4" stroke-width="2"/><text class="muted" x="850" y="116">rounds minutes apart</text>
+<line x1="820" y1="130" x2="844" y2="130" style="stroke:#8a8a8a" stroke-width="2" stroke-dasharray="5 4"/><circle class="hollow" style="stroke:#8a8a8a" cx="832" cy="130" r="4" stroke-width="2"/><text class="muted" x="850" y="134">rounds 0.5 s apart, bursts span them</text>
+<text class="ink" x="72" y="162" font-weight="600">Bytes per day against one lost delta</text>
+<text class="muted" x="72" y="180">worst wait until the stream is right again</text>
+<line class="grid" x1="72" y1="426.0" x2="362" y2="426.0"/>
+<text class="muted" x="64" y="430.0" text-anchor="end">0 h</text>
+<line class="grid" x1="72" y1="380.0" x2="362" y2="380.0"/>
+<text class="muted" x="64" y="384.0" text-anchor="end">6 h</text>
+<line class="grid" x1="72" y1="334.0" x2="362" y2="334.0"/>
+<text class="muted" x="64" y="338.0" text-anchor="end">12 h</text>
+<line class="grid" x1="72" y1="288.0" x2="362" y2="288.0"/>
+<text class="muted" x="64" y="292.0" text-anchor="end">18 h</text>
+<line class="grid" x1="72" y1="242.0" x2="362" y2="242.0"/>
+<text class="muted" x="64" y="246.0" text-anchor="end">24 h</text>
+<line class="grid" x1="72" y1="196.0" x2="362" y2="196.0"/>
+<text class="muted" x="64" y="200.0" text-anchor="end">30 h</text>
+<text class="muted" x="91.7" y="442" text-anchor="middle">100 MB</text>
+<text class="muted" x="154.9" y="442" text-anchor="middle">200 MB</text>
+<text class="muted" x="238.4" y="442" text-anchor="middle">500 MB</text>
+<text class="muted" x="301.6" y="442" text-anchor="middle">1 GB</text>
+<polyline class="s0" stroke-width="2" stroke-linejoin="round" points="233.1,378.1 170.7,332.1 109.0,240.1"/>
+<circle class="f0 s0" cx="233.1" cy="378.1" r="4" stroke-width="2"><title>no carousel, snapshot every 6 h: 472 MB a day (0.0 MB of repeats); a lost delta is repaired within 375 min</title></circle>
+<text class="ink" x="241.1" y="370.1">snapshot every 6 h</text>
+<circle class="f0 s0" cx="170.7" cy="332.1" r="4" stroke-width="2"><title>no carousel, snapshot every 12 h: 238 MB a day (0.0 MB of repeats); a lost delta is repaired within 735 min</title></circle>
+<text class="ink" x="178.7" y="324.1">snapshot every 12 h</text>
+<circle class="f0 s0" cx="109.0" cy="240.1" r="4" stroke-width="2"><title>no carousel, snapshot every 24 h: 121 MB a day (0.0 MB of repeats); a lost delta is repaired within 1455 min</title></circle>
+<text class="ink" x="117.0" y="232.1">snapshot every 24 h</text>
+<polyline class="s1" stroke-width="2" stroke-linejoin="round" points="235.5,424.1 176.8,424.1 121.9,424.1"/>
+<circle class="f1 s1" cx="235.5" cy="424.1" r="4" stroke-width="2"><title>carousel of 4, snapshot every 6 h: 484 MB a day (12.4 MB of repeats); a lost delta is repaired within 15 min</title></circle>
+<circle class="f1 s1" cx="176.8" cy="424.1" r="4" stroke-width="2"><title>carousel of 4, snapshot every 12 h: 254 MB a day (16.5 MB of repeats); a lost delta is repaired within 15 min</title></circle>
+<circle class="f1 s1" cx="121.9" cy="424.1" r="4" stroke-width="2"><title>carousel of 4, snapshot every 24 h: 139 MB a day (18.5 MB of repeats); a lost delta is repaired within 15 min</title></circle>
+<polyline class="s2" stroke-width="2" stroke-linejoin="round" points="235.7,424.1 180.1,424.1 131.3,424.1"/>
+<circle class="f2 s2" cx="235.7" cy="424.1" r="4" stroke-width="2"><title>carousel of 8, snapshot every 6 h: 485 MB a day (13.5 MB of repeats); a lost delta is repaired within 15 min</title></circle>
+<circle class="f2 s2" cx="180.1" cy="424.1" r="4" stroke-width="2"><title>carousel of 8, snapshot every 12 h: 264 MB a day (26.1 MB of repeats); a lost delta is repaired within 15 min</title></circle>
+<circle class="f2 s2" cx="131.3" cy="424.1" r="4" stroke-width="2"><title>carousel of 8, snapshot every 24 h: 154 MB a day (33.6 MB of repeats); a lost delta is repaired within 15 min</title></circle>
+<text class="muted" x="80" y="412.1">with a carousel: within one cycle</text>
+<line class="axis" x1="72" y1="426" x2="362" y2="426"/><text class="muted" x="217.0" y="466" text-anchor="middle">bytes on the link per day (log scale)</text>
+<text class="muted" transform="translate(20 311.0) rotate(-90)" text-anchor="middle">worst wait</text>
+<text class="ink" x="446" y="162" font-weight="600">After a 1-hour receiver outage</text>
+<text class="muted" x="446" y="180">expected wait once it is back; dashed: worst case</text>
+<line class="grid" x1="446" y1="426.0" x2="736" y2="426.0"/>
+<text class="muted" x="438" y="430.0" text-anchor="end">0 h</text>
+<line class="grid" x1="446" y1="380.0" x2="736" y2="380.0"/>
+<text class="muted" x="438" y="384.0" text-anchor="end">6 h</text>
+<line class="grid" x1="446" y1="334.0" x2="736" y2="334.0"/>
+<text class="muted" x="438" y="338.0" text-anchor="end">12 h</text>
+<line class="grid" x1="446" y1="288.0" x2="736" y2="288.0"/>
+<text class="muted" x="438" y="292.0" text-anchor="end">18 h</text>
+<line class="grid" x1="446" y1="242.0" x2="736" y2="242.0"/>
+<text class="muted" x="438" y="246.0" text-anchor="end">24 h</text>
+<line class="grid" x1="446" y1="196.0" x2="736" y2="196.0"/>
+<text class="muted" x="438" y="200.0" text-anchor="end">30 h</text>
+<text class="muted" x="446.0" y="442" text-anchor="middle">6 h</text>
+<text class="muted" x="591.0" y="442" text-anchor="middle">12 h</text>
+<text class="muted" x="736.0" y="442" text-anchor="middle">24 h</text>
+<polyline class="" style="stroke:#8a8a8a;fill:none" stroke-width="2" stroke-dasharray="5 4" points="446.0,380.0 591.0,334.0 736.0,242.0"/>
+<polyline class="s0" stroke-width="2" stroke-linejoin="round" points="446.0,403.0 591.0,380.1 736.0,334.2"/>
+<circle class="f0 s0" cx="446.0" cy="403.0" r="4" stroke-width="2"><title>no carousel, snapshot every 6 h: 3.00 h on average, at worst 6.0 h; 100 % of outages end waiting for a snapshot</title></circle>
+<circle class="f0 s0" cx="591.0" cy="380.1" r="4" stroke-width="2"><title>no carousel, snapshot every 12 h: 5.99 h on average, at worst 12.0 h; 100 % of outages end waiting for a snapshot</title></circle>
+<circle class="f0 s0" cx="736.0" cy="334.2" r="4" stroke-width="2"><title>no carousel, snapshot every 24 h: 11.97 h on average, at worst 24.0 h; 100 % of outages end waiting for a snapshot</title></circle>
+<polyline class="s1" stroke-width="2" stroke-linejoin="round" points="446.0,418.2 591.0,417.8 736.0,417.6"/>
+<circle class="f1 s1" cx="446.0" cy="418.2" r="4" stroke-width="2"><title>carousel of 4, snapshot every 6 h: 1.01 h on average, at worst 6.0 h; 17 % of outages end waiting for a snapshot</title></circle>
+<circle class="f1 s1" cx="591.0" cy="417.8" r="4" stroke-width="2"><title>carousel of 4, snapshot every 12 h: 1.07 h on average, at worst 12.0 h; 8 % of outages end waiting for a snapshot</title></circle>
+<circle class="f1 s1" cx="736.0" cy="417.6" r="4" stroke-width="2"><title>carousel of 4, snapshot every 24 h: 1.09 h on average, at worst 24.0 h; 4 % of outages end waiting for a snapshot</title></circle>
+<polyline class="s2" stroke-width="2" stroke-linejoin="round" points="446.0,418.2 591.0,417.8 736.0,417.6"/>
+<circle class="f2 s2" cx="446.0" cy="418.2" r="4" stroke-width="2"><title>carousel of 8, snapshot every 6 h: 1.01 h on average, at worst 6.0 h; 17 % of outages end waiting for a snapshot</title></circle>
+<circle class="f2 s2" cx="591.0" cy="417.8" r="4" stroke-width="2"><title>carousel of 8, snapshot every 12 h: 1.07 h on average, at worst 12.0 h; 8 % of outages end waiting for a snapshot</title></circle>
+<circle class="f2 s2" cx="736.0" cy="417.6" r="4" stroke-width="2"><title>carousel of 8, snapshot every 24 h: 1.09 h on average, at worst 24.0 h; 4 % of outages end waiting for a snapshot</title></circle>
+<text class="muted" x="736.0" y="405.6" text-anchor="end">carousels of 4 and 8 coincide</text>
+<line class="axis" x1="446" y1="426" x2="736" y2="426"/><text class="muted" x="591.0" y="466" text-anchor="middle">snapshot interval</text>
+<text class="ink" x="820" y="162" font-weight="600">Without the carousel: time out of date</text>
+<text class="muted" x="820" y="180">stream-minutes a day, all streams (log)</text>
+<line class="grid" x1="820" y1="426.0" x2="1110" y2="426.0"/>
+<text class="muted" x="812" y="430.0" text-anchor="end">0.01</text>
+<line class="grid" x1="820" y1="387.7" x2="1110" y2="387.7"/>
+<line class="grid" x1="820" y1="349.3" x2="1110" y2="349.3"/>
+<text class="muted" x="812" y="353.3" text-anchor="end">1</text>
+<line class="grid" x1="820" y1="311.0" x2="1110" y2="311.0"/>
+<line class="grid" x1="820" y1="272.7" x2="1110" y2="272.7"/>
+<text class="muted" x="812" y="276.7" text-anchor="end">100</text>
+<line class="grid" x1="820" y1="234.3" x2="1110" y2="234.3"/>
+<line class="grid" x1="820" y1="196.0" x2="1110" y2="196.0"/>
+<text class="muted" x="812" y="200.0" text-anchor="end">10000</text>
+<text class="muted" x="820.0" y="442" text-anchor="middle">1 h</text>
+<text class="muted" x="916.7" y="442" text-anchor="middle">6 h</text>
+<text class="muted" x="1013.3" y="442" text-anchor="middle">12 h</text>
+<text class="muted" x="1110.0" y="442" text-anchor="middle">24 h</text>
+<polyline class="s3" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" data-model="independent" points="820.0,423.7 916.7,405.5 1013.3,395.7 1110.0,385.1"/>
+<circle class="f3 s3" cx="820.0" cy="423.7" r="4" stroke-width="2"><title>1 % loss, bursts of 10, rounds minutes apart, snapshot every 1 h: 0.0114 stream-minutes a day, 0.000153 of 287 deltas lost (each with chance 5.3e-07)</title></circle>
+<circle class="f3 s3" cx="916.7" cy="405.5" r="4" stroke-width="2"><title>1 % loss, bursts of 10, rounds minutes apart, snapshot every 6 h: 0.0343 stream-minutes a day, 0.000153 of 287 deltas lost (each with chance 5.3e-07)</title></circle>
+<circle class="f3 s3" cx="1013.3" cy="395.7" r="4" stroke-width="2"><title>1 % loss, bursts of 10, rounds minutes apart, snapshot every 12 h: 0.0618 stream-minutes a day, 0.000153 of 287 deltas lost (each with chance 5.3e-07)</title></circle>
+<circle class="f3 s3" cx="1110.0" cy="385.1" r="4" stroke-width="2"><title>1 % loss, bursts of 10, rounds minutes apart, snapshot every 24 h: 0.117 stream-minutes a day, 0.000153 of 287 deltas lost (each with chance 5.3e-07)</title></circle>
+<polyline class="s4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" data-model="independent" points="820.0,334.1 916.7,315.8 1013.3,306.0 1110.0,295.5"/>
+<circle class="f4 s4" cx="820.0" cy="334.1" r="4" stroke-width="2"><title>5 % loss, bursts of 80, rounds minutes apart, snapshot every 1 h: 2.5 stream-minutes a day, 0.0333 of 287 deltas lost (each with chance 0.00012)</title></circle>
+<circle class="f4 s4" cx="916.7" cy="315.8" r="4" stroke-width="2"><title>5 % loss, bursts of 80, rounds minutes apart, snapshot every 6 h: 7.48 stream-minutes a day, 0.0333 of 287 deltas lost (each with chance 0.00012)</title></circle>
+<circle class="f4 s4" cx="1013.3" cy="306.0" r="4" stroke-width="2"><title>5 % loss, bursts of 80, rounds minutes apart, snapshot every 12 h: 13.5 stream-minutes a day, 0.0333 of 287 deltas lost (each with chance 0.00012)</title></circle>
+<circle class="f4 s4" cx="1110.0" cy="295.5" r="4" stroke-width="2"><title>5 % loss, bursts of 80, rounds minutes apart, snapshot every 24 h: 25.4 stream-minutes a day, 0.0333 of 287 deltas lost (each with chance 0.00012)</title></circle>
+<polyline class="s3" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4" data-model="carried" points="820.0,280.9 916.7,262.7 1013.3,253.0 1110.0,242.6"/>
+<circle class="hollow s3" cx="820.0" cy="280.9" r="4" stroke-width="2"><title>1 % loss, bursts of 10, rounds 0.5 s apart, bursts span them, snapshot every 1 h: 60.9 stream-minutes a day, 0.812 of 287 deltas lost (each with chance 0.0028)</title></circle>
+<circle class="hollow s3" cx="916.7" cy="262.7" r="4" stroke-width="2"><title>1 % loss, bursts of 10, rounds 0.5 s apart, bursts span them, snapshot every 6 h: 182 stream-minutes a day, 0.812 of 287 deltas lost (each with chance 0.0028)</title></circle>
+<circle class="hollow s3" cx="1013.3" cy="253.0" r="4" stroke-width="2"><title>1 % loss, bursts of 10, rounds 0.5 s apart, bursts span them, snapshot every 12 h: 325 stream-minutes a day, 0.812 of 287 deltas lost (each with chance 0.0028)</title></circle>
+<circle class="hollow s3" cx="1110.0" cy="242.6" r="4" stroke-width="2"><title>1 % loss, bursts of 10, rounds 0.5 s apart, bursts span them, snapshot every 24 h: 608 stream-minutes a day, 0.812 of 287 deltas lost (each with chance 0.0028)</title></circle>
+<polyline class="s4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4" data-model="carried" points="820.0,235.6 916.7,218.6 1013.3,210.1 1110.0,202.1"/>
+<circle class="hollow s4" cx="820.0" cy="235.6" r="4" stroke-width="2"><title>5 % loss, bursts of 80, rounds 0.5 s apart, bursts span them, snapshot every 1 h: 926 stream-minutes a day, 12.3 of 287 deltas lost (each with chance 0.043)</title></circle>
+<circle class="hollow s4" cx="916.7" cy="218.6" r="4" stroke-width="2"><title>5 % loss, bursts of 80, rounds 0.5 s apart, bursts span them, snapshot every 6 h: 2.58e+03 stream-minutes a day, 12.3 of 287 deltas lost (each with chance 0.043)</title></circle>
+<circle class="hollow s4" cx="1013.3" cy="210.1" r="4" stroke-width="2"><title>5 % loss, bursts of 80, rounds 0.5 s apart, bursts span them, snapshot every 12 h: 4.28e+03 stream-minutes a day, 12.3 of 287 deltas lost (each with chance 0.043)</title></circle>
+<circle class="hollow s4" cx="1110.0" cy="202.1" r="4" stroke-width="2"><title>5 % loss, bursts of 80, rounds 0.5 s apart, bursts span them, snapshot every 24 h: 6.94e+03 stream-minutes a day, 12.3 of 287 deltas lost (each with chance 0.043)</title></circle>
+<line class="axis" x1="820" y1="426" x2="1110" y2="426"/><text class="muted" x="965.0" y="466" text-anchor="middle">snapshot interval</text>
 </svg>

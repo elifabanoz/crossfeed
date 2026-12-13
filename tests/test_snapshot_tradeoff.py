@@ -175,3 +175,67 @@ def test_snapshot_loss_is_read_from_the_burst_results():
     chance, bound = failures[0.05, 10.0]
     assert (chance, bound) == (pytest.approx(2e-4), False)
     assert failures[0.01, 10.0][1] is True  # none seen: the rule-of-three bound
+
+
+def test_binomial_helpers():
+    assert tradeoff.capped_mean(4, 0.5, 10) == pytest.approx(2.0)
+    assert tradeoff.capped_mean(4, 1.0, 3) == 3
+    assert tradeoff.at_most(4, 0.5, 0) == pytest.approx(1 / 16)
+    assert tradeoff.at_most(4, 1.0, 4) == 1
+
+
+def test_carousel_repeats_grow_with_its_length_and_stop_at_the_deltas_there_are():
+    def copies(carousel, interval=6 * 3600):
+        return tradeoff.carousel_copies(interval, 900, 3600, 1.0, carousel)
+
+    assert copies(0) == 0
+    assert 0 < copies(1) < copies(4) < copies(8)
+    # Six hours hold at most five deltas before the next snapshot: 8 repeats no more than 6.
+    assert copies(8) == copies(6)
+    # One delta an hour, 23 cycles after the snapshot: at most one repeat each.
+    assert copies(1) <= 23
+
+
+def test_outage_recovery_by_case():
+    day, cycle, read = 6 * 3600, 900, 3600
+
+    def recovery(carousel, outage, sending=1.0):
+        return tradeoff.outage_recovery(day, cycle, read, sending, carousel, outage, 1.0)
+
+    assert recovery(8, 0) == (0, 0, 0)
+    expected, worst, share = recovery(8, day)  # every such outage spans a snapshot
+    assert share == 1 and day - 1 <= worst <= day + 1
+    _, _, share = recovery(0, 3600)  # an hour always holds a read: wait for a snapshot
+    assert share == pytest.approx(1, abs=0.01)
+    expected, worst, share = recovery(4, 3600)
+    assert share == pytest.approx(3600 / day, abs=0.01)  # only when a snapshot was missed
+    assert worst > 5 * 3600  # still, at worst, nearly an interval
+    assert expected < recovery(0, 3600)[0] / 2
+    _, _, share = recovery(4, 4 * 3600 + 1800)  # four or five reads: five is too many
+    assert share > 4.5 / 6
+
+
+def test_the_carousel_table_covers_every_case(tmp_path):
+    log = tmp_path / "delta-log.jsonl"
+    lines = [
+        log_line("threatfox", "a", None, 100, 9000, 2, 40_000),
+        log_line("threatfox", "b", 36000, 400, 33000, 2, 40_000),
+        log_line("urlhaus", "c", 36000, 300, 25000, 2, 30_000),
+    ]
+    log.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    out = tmp_path / "results"
+    assert tradeoff.main(["--log", str(log), "--out", str(out)]) == 0
+    with (out / "snapshot_carousel.csv").open(encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    cases = (tradeoff.CAROUSELS, tradeoff.CAROUSEL_INTERVALS_HOURS, tradeoff.OUTAGES_HOURS)
+    assert len(rows) == math.prod(len(values) for values in cases)
+    by = {(int(r["carousel"]), int(r["interval_hours"]), float(r["outage_hours"])): r for r in rows}
+    for hours in tradeoff.CAROUSEL_INTERVALS_HOURS:
+        none, eight = by[0, hours, 1.0], by[8, hours, 1.0]
+        assert int(none["carousel_bytes_per_day"]) == 0 < int(eight["carousel_bytes_per_day"])
+        assert int(eight["wire_bytes_per_day"]) > int(none["wire_bytes_per_day"])
+        assert int(none["lost_delta_recovery_worst_seconds"]) >= hours * 3600
+        assert int(eight["lost_delta_recovery_worst_seconds"]) < 1000  # one cycle
+        assert int(eight["outage_recovery_expected_seconds"]) < int(
+            none["outage_recovery_expected_seconds"]
+        )
