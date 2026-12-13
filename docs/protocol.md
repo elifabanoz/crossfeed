@@ -161,8 +161,10 @@ The producer ends a source's indicator in one of two ways
 
 One bundle may carry the same value twice: the passive last version of an old id and an
 active new generation. Receivers that keep a per-value view, such as the hash list, treat the
-value as active. A snapshot carries only active indicators and replaces the receiver's view
-of its stream.
+value as active. A snapshot carries the active indicators of its stream, plus the passive
+last version of any indicator that ended since the stream's previous transfer, so that every
+ending crosses the link once even when a snapshot comes first. It replaces the receiver's view
+of its stream; an indicator that a snapshot does not carry is no longer asserted by it.
 
 ## 9. Streams and sharding
 

@@ -377,9 +377,15 @@ class Store:
     # Transfers --------------------------------------------------------------------------
 
     def snapshot_objects(self, stream: Stream) -> list[dict[str, Any]]:
-        """Every active object of the stream."""
+        """Every active object of the stream, and the last version of any that ended since
+        the stream's previous transfer.
+
+        A snapshot due right after an indicator ended would otherwise drop it silently. The
+        hash list cannot tell the difference, but a TAXII client that already holds the
+        indicator learns that it ended only from that version.
+        """
         rows = self.db.execute(
-            "SELECT body FROM objects WHERE source = ? AND state = 'active'"
+            "SELECT body FROM objects WHERE source = ? AND (state = 'active' OR pending = 1)"
             " AND shard(id, ?) = ? ORDER BY id",
             (stream.source, stream.shards, stream.shard),
         )
@@ -408,9 +414,9 @@ class Store:
     ) -> None:
         """Record a transfer and clear what it carried from the stream's next delta.
 
-        A snapshot carries every active object of its stream and the receiver replaces its
-        view of the stream with it, which also settles expirations and revocations, so a
-        snapshot clears the whole stream. A closing snapshot is empty and clears nothing:
+        A snapshot carries every active object of its stream and every pending ending, and
+        the receiver replaces its view of the stream with it, so a snapshot clears the whole
+        stream. A closing snapshot is empty and clears nothing:
         whatever was on the stream now belongs to another one, or to a source that is off.
         """
         digest = hashlib.sha256("\n".join(sorted(object_ids)).encode()).hexdigest()
@@ -474,7 +480,8 @@ class Store:
         ]
 
     def prune(self, now: datetime, after_days: int, streams: Iterable[Stream]) -> int:
-        """Drop inactive objects once a snapshot of their stream without them is old enough.
+        """Drop inactive objects once a snapshot of their stream after they ended is old
+        enough; later snapshots no longer carry them.
 
         Only objects whose last version went out are considered. Generation counters stay,
         so a pruned revoked id is never issued again.

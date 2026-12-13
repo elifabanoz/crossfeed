@@ -36,9 +36,13 @@ def apply(store, indicators, mode=Mode.RECENT, source="feed", at=T0):
     return store.apply(source, mode, indicators, at, K)
 
 
+def active(store, stream=FEED):
+    """What a snapshot of the stream would assert; it also carries endings not sent yet."""
+    return [obj for obj in store.snapshot_objects(stream) if not is_passive(obj)]
+
+
 def active_values(store, source="feed"):
-    objects = store.snapshot_objects(Stream(source, 0, 1))
-    return sorted(obj["pattern"][-66:-2] for obj in objects)
+    return sorted(obj["pattern"][-66:-2] for obj in active(store, Stream(source, 0, 1)))
 
 
 def snapshot(store, at, stream=FEED):
@@ -176,7 +180,7 @@ def test_ageing_follows_the_type(store, kind, value, days):
     apply(store, [Indicator.create(kind, value, source="feed")])
     assert store.expire_aged(T0 + timedelta(days=days - 1), AGES) == 0
     assert store.expire_aged(T0 + timedelta(days=days, seconds=1), AGES) == 1
-    assert store.snapshot_objects(FEED) == []
+    assert active(store) == []
     # Seen again: active again, and the age counts from the new sighting.
     later = T0 + timedelta(days=days + 5)
     assert apply(store, [Indicator.create(kind, value, source="feed")], at=later).reactivated == 1
@@ -429,3 +433,16 @@ def test_sent_history_is_trimmed_per_stream(store, monkeypatch):
     assert store.latest_sent("quiet.00") == (1, 1)
     count = store.db.execute("SELECT count(*) FROM sent WHERE stream = 'feed.00'").fetchone()
     assert count[0] == 3
+
+
+def test_a_snapshot_carries_an_ending_once(store):
+    apply(store, [sha("a"), sha("b")])
+    snapshot(store, T0)
+    for hour in range(1, K + 1):
+        apply(store, [sha("b")], mode=Mode.FULL, at=T0 + timedelta(hours=hour))
+    # "a" expired and no delta went out since: the next snapshot carries its last version.
+    carried = {obj["pattern"][-66:-2]: obj for obj in store.snapshot_objects(FEED)}
+    assert set(carried) == {"a" * 64, "b" * 64}
+    assert is_passive(carried["a" * 64]) and not is_passive(carried["b" * 64])
+    snapshot(store, T0 + timedelta(hours=K + 1))
+    assert [obj["pattern"][-66:-2] for obj in store.snapshot_objects(FEED)] == ["b" * 64]
