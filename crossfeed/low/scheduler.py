@@ -39,7 +39,7 @@ from crossfeed.low.sources.base import Mode, Source
 from crossfeed.low.store import Store, StoreError, StreamRecord
 from crossfeed.low.streams import Stream
 from crossfeed.statefile import write_atomic
-from crossfeed.stix import producer_identity
+from crossfeed.stix import source_identity
 from crossfeed.stix.normalize import stix_time
 
 try:
@@ -154,7 +154,6 @@ class LowRunner:
                         mode,
                         indicators,
                         now,
-                        self.config.producer,
                         self.config.expire_after_missing,
                     )
                 except CrossfeedError as error:
@@ -245,7 +244,7 @@ class LowRunner:
             )
             if not objects and not snapshot:
                 return None
-            bundle = [producer_identity(config.producer, now), *objects]
+            bundle = [source_identity(stream.source), *objects]
         try:
             transfer, decoded = packager.build_measured(
                 bundle, kind, config.max_payload_bytes, config.max_decoded_bytes

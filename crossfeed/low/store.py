@@ -42,7 +42,8 @@ from crossfeed.low.streams import Stream, shard_of
 from crossfeed.stix.indicator import MAX_LABELS, Indicator
 from crossfeed.stix.normalize import parse_stix_time, stix_time, to_stix
 
-SCHEMA_VERSION = 2
+# 3: indicators are created by their source's identity, not the producer's.
+SCHEMA_VERSION = 3
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS objects (
     id TEXT PRIMARY KEY,
@@ -225,7 +226,6 @@ class Store:
         mode: Mode,
         indicators: Iterable[Indicator],
         now: datetime,
-        producer_id: str,
         expire_after_missing: int,
     ) -> ApplyResult:
         """Record one read of a source in a single transaction."""
@@ -240,7 +240,7 @@ class Store:
                 if indicator.revoked:
                     self._revoke(source, key, now, result)
                     continue
-                count += self._upsert(source, key, indicator, producer_id, now, count, result)
+                count += self._upsert(source, key, indicator, now, count, result)
                 db.execute("INSERT OR IGNORE INTO seen VALUES (?)", (key,))
             if mode is Mode.FULL:
                 self._count_misses(source, expire_after_missing, now, result)
@@ -264,11 +264,11 @@ class Store:
             (source, key, generation),
         ).fetchone()
 
-    def _upsert(self, source, key, indicator, producer_id, now, count, result) -> int:
+    def _upsert(self, source, key, indicator, now, count, result) -> int:
         db = self.db
         stamp = stix_time(now)
         generation = self.generation(source, key)
-        obj = to_stix(indicator, producer_id, now, source=source, generation=generation)
+        obj = to_stix(indicator, now, source=source, generation=generation)
         row = self._current(source, key, generation)
         if row is None:
             if count >= self.max_objects:

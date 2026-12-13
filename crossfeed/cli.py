@@ -20,7 +20,7 @@ from crossfeed.low.scheduler import LowRunner
 from crossfeed.low.sources import REMOTE_SOURCES, JsonlSource, Mode, build_source, to_jsonl_line
 from crossfeed.low.store import Store
 from crossfeed.statefile import write_atomic
-from crossfeed.stix import producer_identity, to_stix
+from crossfeed.stix import source_identity, to_stix
 from crossfeed.transport import ChunkingOptions, Reassembler, chunk_transfer
 from crossfeed.transport.udp import SendOptions, receive_forever, send_frames
 
@@ -82,13 +82,14 @@ def cmd_run_low(args: argparse.Namespace) -> int:
 def cmd_pack(args: argparse.Namespace) -> int:
     source = JsonlSource(args.input)
     observed = datetime.now(UTC)
-    objects = [producer_identity(args.producer, observed)]
-    seen = set()
+    indicators, seen, sources = [], set(), set()
     for indicator in source.parse(source.fetch()):
-        obj = to_stix(indicator, args.producer, observed)
+        obj = to_stix(indicator, observed)
         if obj["id"] not in seen:
             seen.add(obj["id"])
-            objects.append(obj)
+            sources.add(indicator.source)
+            indicators.append(obj)
+    objects = [*(source_identity(name) for name in sorted(sources)), *indicators]
     packager = Packager(args.stream, args.producer, load_private_key(args.key), args.state)
     transfer = packager.build(objects, Kind(args.kind))
     manifest = transfer.manifest

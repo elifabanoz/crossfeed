@@ -9,7 +9,7 @@ import pytest
 from crossfeed.contract import Kind, TrustStore, generate_key
 from crossfeed.low.packager import Packager
 from crossfeed.low.sources.http import build_opener
-from crossfeed.stix import Indicator, producer_identity, to_stix
+from crossfeed.stix import Indicator, source_identity, to_stix
 
 FIXED_TIME = datetime(2026, 12, 12, 9, 0, 0, tzinfo=UTC)
 
@@ -17,7 +17,7 @@ FIXED_TIME = datetime(2026, 12, 12, 9, 0, 0, tzinfo=UTC)
 @pytest.fixture(autouse=True)
 def no_fsync(monkeypatch):
     """State files are written with fsync; nothing here tests a crash, and on some disks the
-    flushes take most of the suite's time."""
+    flushes take most of the suite's time. test_statefile.py checks the real calls."""
     monkeypatch.setattr("crossfeed.statefile.os.fsync", lambda descriptor: None)
 
 
@@ -44,13 +44,13 @@ def make_packager(signing_key, tmp_path):
 
 
 def sha256_objects(*digests, revoked=()):
-    objects = [producer_identity("test-producer", FIXED_TIME)]
+    objects = [source_identity("test")]
     for digest in digests:
         indicator = Indicator.create("sha256", digest, source="test")
-        objects.append(to_stix(indicator, "test-producer", FIXED_TIME))
+        objects.append(to_stix(indicator, FIXED_TIME))
     for digest in revoked:
         indicator = Indicator.create("sha256", digest, source="test", revoked=True)
-        objects.append(to_stix(indicator, "test-producer", FIXED_TIME))
+        objects.append(to_stix(indicator, FIXED_TIME))
     return objects
 
 

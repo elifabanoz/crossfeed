@@ -33,7 +33,7 @@ def store(tmp_path):
 
 
 def apply(store, indicators, mode=Mode.RECENT, source="feed", at=T0):
-    return store.apply(source, mode, indicators, at, "test-producer", K)
+    return store.apply(source, mode, indicators, at, K)
 
 
 def active_values(store, source="feed"):
@@ -317,14 +317,12 @@ def test_pruned_expiry_starts_over_cleanly(store):
 
 def test_object_limit_refuses_new_objects(tmp_path):
     with Store(tmp_path / "small.sqlite3", max_objects=2) as small:
-        result = small.apply(
-            "feed", Mode.RECENT, [sha("a"), sha("b"), sha("c")], T0, "test-producer", K
-        )
+        result = small.apply("feed", Mode.RECENT, [sha("a"), sha("b"), sha("c")], T0, K)
         assert (result.added, result.refused) == (2, 1)
         assert small.counts()["active"] == 2
         # Existing objects still update at the limit.
         changed = sha("a", labels=["x"])
-        assert small.apply("feed", Mode.RECENT, [changed], T0, "test-producer", K).updated == 1
+        assert small.apply("feed", Mode.RECENT, [changed], T0, K).updated == 1
 
 
 def test_delta_clears_only_what_it_carried(store):
@@ -357,7 +355,7 @@ def test_full_read_attempts_are_kept_for_two_days(store):
 def test_state_survives_reopening(tmp_path):
     path = tmp_path / "store.sqlite3"
     with Store(path, max_objects=10) as first:
-        first.apply("feed", Mode.FULL, [sha("a")], T0, "test-producer", K)
+        first.apply("feed", Mode.FULL, [sha("a")], T0, K)
         first.mark_sent(FEED, 1, 1, "snapshot", "2026-12-12T09:00:00Z", [], decoded_bytes=9)
     with Store(path, max_objects=10) as second:
         assert second.last_run("feed", Mode.FULL) == T0

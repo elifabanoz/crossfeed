@@ -4,8 +4,8 @@ from crossfeed.stix.indicator import Indicator, IndicatorType
 from crossfeed.stix.normalize import (
     is_passive,
     observable_from_pattern,
-    producer_identity,
     sha256_from_pattern,
+    source_identity,
     to_stix,
 )
 
@@ -14,7 +14,7 @@ __all__ = [
     "IndicatorType",
     "is_passive",
     "observable_from_pattern",
-    "producer_identity",
     "sha256_from_pattern",
+    "source_identity",
     "to_stix",
 ]

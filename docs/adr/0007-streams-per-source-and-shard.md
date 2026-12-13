@@ -55,7 +55,8 @@ followed whichever source reported the value first.
   and take their union; replacing a single global set on every snapshot would let one
   stream's snapshot remove what the others reported.
 - The same value from two feeds is now two indicators with different ids, each with its own
-  confidence and labels. A TAXII collection shows both.
+  confidence and labels, created by its own source's identity object. A TAXII collection
+  shows both.
 - A false positive reported by one source no longer removes a value that another source still
   reports. A value that should not be acted on at a site, whoever reports it, goes on the high
   side's allow list (`receive --allow-list`), which every published view applies.

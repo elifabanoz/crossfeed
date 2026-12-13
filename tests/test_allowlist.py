@@ -22,7 +22,7 @@ A, B, C = "a" * 64, "b" * 64, "c" * 64
 
 
 def stix(kind, value, **extra):
-    return to_stix(Indicator.create(kind, value, source="feed", **extra), "p", FIXED_TIME)
+    return to_stix(Indicator.create(kind, value, source="feed", **extra), FIXED_TIME)
 
 
 @pytest.mark.parametrize(

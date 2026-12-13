@@ -143,6 +143,10 @@ object alone, never from their own clock:
 
 Each source issues its own indicator for a value, with the id
 `uuid5(namespace, "<source>:<type>:<value>")` ([ADR 7](adr/0007-streams-per-source-and-shard.md)).
+Its `created_by_ref` names the source's identity object, `uuid5(namespace, "source:<source>")`
+with the source name as `name`, `identity_class` `system` and a fixed timestamp, so the object
+is the same in every transfer. Every non-empty bundle of a stream carries the identity of its
+source as its first object.
 The producer ends a source's indicator in one of two ways
 ([ADR 6](adr/0006-expiry-and-revocation.md)):
 

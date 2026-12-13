@@ -13,8 +13,14 @@ from typing import Any
 
 
 def write_atomic(path: Path, data: bytes, durable: bool = True) -> None:
-    """Replace ``path`` with ``data``; ``durable=False`` skips the fsync for files that only
-    report status and may as well be lost in a crash."""
+    """Replace ``path`` with ``data``; ``durable=False`` skips the fsyncs for files that only
+    report status and may as well be lost in a crash.
+
+    The data is flushed before the rename, so the new name never points at missing data, and
+    the directory after it, so the rename itself survives a power loss. Without the second
+    flush, a stream position written just before a crash could come back as the old one, and
+    the low side would hand out a sequence number twice.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
@@ -27,6 +33,19 @@ def write_atomic(path: Path, data: bytes, durable: bool = True) -> None:
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise
+    if durable:
+        sync_directory(path.parent)
+
+
+def sync_directory(directory: Path) -> None:
+    # Windows cannot open a directory as a file; NTFS journals the rename itself.
+    if not hasattr(os, "O_DIRECTORY"):
+        return
+    descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
 
 
 def read_state(path: Path, default: Any) -> Any:

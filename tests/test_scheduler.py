@@ -22,7 +22,7 @@ from crossfeed.low.sources import JsonlSource
 from crossfeed.low.sources.base import Mode
 from crossfeed.low.store import Store, StoreError
 from crossfeed.low.streams import Stream, shard_of, stream_name
-from crossfeed.stix import Indicator, IndicatorType
+from crossfeed.stix import Indicator, IndicatorType, source_identity
 from crossfeed.stix.normalize import indicator_id
 
 CYCLE = timedelta(minutes=15)
@@ -592,3 +592,16 @@ def test_metrics_report_peak_memory(lab):
         assert peak is None
     else:
         assert peak > 10 * 1024 * 1024  # an interpreter with crossfeed loaded, in bytes
+
+
+def test_each_stream_carries_its_source_identity(lab, tmp_path):
+    path = tmp_path / "curated.jsonl"
+    write_list(path, *VALUES)
+    sent = lab.runner(RecentFeed(*VALUES[:4]), JsonlSource(path, "curated"), shards=2).run_once()
+    assert len(sent) == 4
+    for transfer in sent:
+        source = transfer.manifest.stream.split(".")[0]
+        [identity, *indicators] = archived(lab, transfer)["objects"]
+        assert identity == source_identity(source)
+        assert indicators
+        assert {obj["created_by_ref"] for obj in indicators} == {identity["id"]}
