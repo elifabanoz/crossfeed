@@ -16,7 +16,8 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from crossfeed.stix.indicator import Indicator, IndicatorType
+from crossfeed.errors import IndicatorError
+from crossfeed.stix.indicator import Indicator, IndicatorType, normalize_value
 
 # Fixed namespace so that every crossfeed deployment derives the same id for the same value.
 NAMESPACE = uuid.UUID("6f1c3c0e-8d5f-5b8a-9a43-2f5c1d7e9b10")
@@ -31,6 +32,11 @@ PATTERN_PATH = {
 }
 
 SHA256_PATTERN = re.compile(r"^\[file:hashes\.'SHA-256' = '([0-9a-f]{64})'\]$")
+# One comparison of one observable, as pattern_for writes it; a value is a quoted string
+# with backslash escapes.
+SINGLE_PATTERN = re.compile(r"^\[(.+?) = '((?:[^'\\]|\\.)*)'\]$", re.DOTALL)
+ESCAPED = re.compile(r"\\(.)", re.DOTALL)
+PATH_TYPE = {path: kind for kind, path in PATTERN_PATH.items()}
 
 
 def stix_time(moment: datetime) -> str:
@@ -129,3 +135,17 @@ def is_passive(obj: dict[str, Any]) -> bool:
 def sha256_from_pattern(pattern: str) -> str | None:
     match = SHA256_PATTERN.match(pattern)
     return match.group(1) if match else None
+
+
+def observable_from_pattern(pattern: str) -> tuple[IndicatorType, str] | None:
+    """The type and normalized value a single-comparison pattern matches, or None for any
+    other pattern, so that a value can be compared however its producer wrote it."""
+    match = SINGLE_PATTERN.match(pattern)
+    if match is None or match.group(1) not in PATH_TYPE:
+        return None
+    kind = PATH_TYPE[match.group(1)]
+    value = ESCAPED.sub(r"\1", match.group(2))
+    try:
+        return kind, normalize_value(kind, value)
+    except IndicatorError:
+        return None

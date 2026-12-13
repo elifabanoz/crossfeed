@@ -2,6 +2,8 @@
 
 Sinks are applied in order and must be idempotent: the receiver commits its stream position
 only after every sink succeeded, so after a crash the same transfer may be applied again.
+A sink that publishes a view also offers ``republish()``, which the receiver calls when the
+allow list changed.
 """
 
 import logging
@@ -10,7 +12,9 @@ from typing import Any, Protocol
 
 from crossfeed.contract import Kind, Manifest
 from crossfeed.contract.canonical import canonical_json
+from crossfeed.high.allowlist import AllowList
 from crossfeed.statefile import write_atomic
+from crossfeed.stix import IndicatorType
 from crossfeed.stix.normalize import is_passive, sha256_from_pattern
 
 log = logging.getLogger(__name__)
@@ -50,11 +54,14 @@ class HashListSink:
 
     An indicator leaves its stream's set when it is passive: revoked, or expired by a
     valid_until that is not later than its own modified. The receiver's clock plays no part.
+    The stream sets hold what the streams reported; values on the allow list are left out
+    only of the published list, so taking one off the list restores it at once.
     """
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, allow_list: AllowList | None = None) -> None:
         self.path = path
         self.streams = path.with_suffix(".d")
+        self.allow_list = allow_list
 
     def stream_path(self, stream: str) -> Path:
         # The stream name comes from a verified manifest and matches the schema's pattern,
@@ -87,9 +94,17 @@ class HashListSink:
             write_hashes(path, hashes)
         else:
             path.unlink(missing_ok=True)
+        self.republish()
+
+    def republish(self) -> None:
         union: set[str] = set()
         for part in sorted(self.streams.glob("*.txt")):
             union |= read_hashes(part)
+        if self.allow_list is not None:
+            cleared = union & self.allow_list.values(IndicatorType.SHA256)
+            if cleared:
+                log.info("%d hashes left out of %s by the allow list", len(cleared), self.path)
+            union -= cleared
         write_hashes(self.path, union)
 
 

@@ -57,7 +57,8 @@ followed whichever source reported the value first.
 - The same value from two feeds is now two indicators with different ids, each with its own
   confidence and labels. A TAXII collection shows both.
 - A false positive reported by one source no longer removes a value that another source still
-  reports. There is no site-wide allow list yet.
+  reports. A value that should not be acted on at a site, whoever reports it, goes on the high
+  side's allow list (`receive --allow-list`), which every published view applies.
 - Ids issued before this decision change once. Receivers converge with the first snapshot of
   each new stream. The old single stream sends nothing further; on a receiver its set stays
   in the hash list until `hashes.d/<stream>.txt` is removed by hand.

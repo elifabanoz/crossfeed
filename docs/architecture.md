@@ -81,6 +81,12 @@ Both are tiny JSON files replaced atomically. The rules that relate them are in
   EASS reads for its local hash reputation layer. It keeps one set per stream next to the list
   (`hashes.d/<stream>.txt`) and publishes their union, so a snapshot on one stream never
   drops what another stream reported.
+- **Local exceptions on the high side:** `receive --allow-list FILE` names values the site
+  has cleared, one per line with `#` comments; each value's type is recognized from its form
+  and it is normalized like feed values. A listed value is never published as active, by any
+  source. The streams' sets and the archive still hold what arrived; only the published views
+  leave the value out, so taking it off the list restores it at once. The file is read again
+  when it changes, checked before every transfer, and on SIGHUP.
 - **Analysis tools on the low side:** anything that emits STIX 2.1 can become a source; an
   EASS exporter that turns scan results into indicators is planned.
 

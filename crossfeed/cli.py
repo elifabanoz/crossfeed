@@ -4,12 +4,14 @@ import logging
 import signal
 import sys
 import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
 from crossfeed.contract import Kind, Transfer, TrustStore, decode_payload, open_envelope
 from crossfeed.contract.keys import generate_key, key_id, load_private_key, write_keypair
 from crossfeed.errors import CrossfeedError
+from crossfeed.high.allowlist import AllowList
 from crossfeed.high.intake import Intake
 from crossfeed.high.sinks import ArchiveSink, HashListSink
 from crossfeed.low.config import ConfigError, LowConfig, load_config
@@ -120,11 +122,27 @@ def cmd_send(args: argparse.Namespace) -> int:
     return 0
 
 
+def reload_on_hangup(intake: Intake) -> Callable[[], None]:
+    """Install a SIGHUP handler that asks for the allow list to be read again, and return
+    the check that does it in the receive loop, outside the signal handler."""
+    requested = threading.Event()
+    if hasattr(signal, "SIGHUP"):
+        signal.signal(signal.SIGHUP, lambda *_: requested.set())
+
+    def between() -> None:
+        if requested.is_set():
+            requested.clear()
+            intake.refresh_allow_list(force=True)
+
+    return between
+
+
 def cmd_receive(args: argparse.Namespace) -> int:
+    allow_list = AllowList(args.allow_list) if args.allow_list else None
     sinks = [ArchiveSink(args.archive)]
     if args.hash_list:
-        sinks.append(HashListSink(args.hash_list))
-    intake = Intake(TrustStore.from_directory(args.trust), args.state, sinks)
+        sinks.append(HashListSink(args.hash_list, allow_list))
+    intake = Intake(TrustStore.from_directory(args.trust), args.state, sinks, allow_list=allow_list)
     reassembler = Reassembler()
 
     def on_transfer(assembled) -> None:
@@ -133,7 +151,9 @@ def cmd_receive(args: argparse.Namespace) -> int:
             reassembler.forget_completed(assembled.transfer_id)
 
     try:
-        receive_forever(args.bind, args.port, reassembler, on_transfer)
+        receive_forever(
+            args.bind, args.port, reassembler, on_transfer, between=reload_on_hangup(intake)
+        )
     except KeyboardInterrupt:
         log.info("stopped; %s", reassembler.stats)
     return 0
@@ -199,6 +219,12 @@ def build_parser() -> argparse.ArgumentParser:
     receive.add_argument("--state", type=Path, default=Path("var/high/state.json"))
     receive.add_argument("--archive", type=Path, default=Path("var/high/archive"))
     receive.add_argument("--hash-list", type=Path)
+    receive.add_argument(
+        "--allow-list",
+        type=Path,
+        help="values never published as active, one per line; read again when the file "
+        "changes or on SIGHUP",
+    )
     receive.set_defaults(handler=cmd_receive)
     return parser
 

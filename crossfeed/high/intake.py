@@ -17,6 +17,7 @@ from crossfeed.contract import (
     open_envelope,
 )
 from crossfeed.errors import ContractError
+from crossfeed.high.allowlist import AllowList
 from crossfeed.high.sinks import Sink
 from crossfeed.statefile import read_state, write_state
 from crossfeed.transport import Assembled
@@ -41,8 +42,10 @@ class Intake:
         sinks: Sequence[Sink],
         max_pending_per_stream: int = 256,
         max_decoded_bytes: int = 256 * 1024 * 1024,
+        allow_list: AllowList | None = None,
     ) -> None:
         self.trust = trust
+        self.allow_list = allow_list
         self.state_path = state_path
         self.sinks = list(sinks)
         self.max_pending = max_pending_per_stream
@@ -50,8 +53,18 @@ class Intake:
         self.positions = self._load_positions()
         self.pending: dict[str, dict[Position, tuple[Manifest, dict[str, Any]]]] = {}
 
+    def refresh_allow_list(self, force: bool = False) -> None:
+        """Read the allow list again if it changed (or if forced, as on SIGHUP), and have
+        the sinks republish their views if its entries changed."""
+        if self.allow_list is not None and self.allow_list.refresh(force):
+            for sink in self.sinks:
+                republish = getattr(sink, "republish", None)
+                if republish is not None:
+                    republish()
+
     def handle(self, assembled: Assembled) -> Outcome:
         identifier = assembled.transfer_id.hex()
+        self.refresh_allow_list()
         try:
             manifest = open_envelope(assembled.envelope, self.trust)
             bundle = decode_payload(manifest, assembled.payload, self.max_decoded_bytes)

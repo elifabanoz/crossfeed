@@ -95,7 +95,8 @@ Working: the contract, transport, ordering and the hash list output, feed source
 ThreatFox, URLhaus and MalwareBazaar (recent queries, plus full exports for ThreatFox and
 URLhaus), and a low-side loop with an indicator store, deltas, periodic snapshots, expiry and
 revocation ([ADR 6](docs/adr/0006-expiry-and-revocation.md)), with one stream per source and
-shard ([ADR 7](docs/adr/0007-streams-per-source-and-shard.md)).
+shard ([ADR 7](docs/adr/0007-streams-per-source-and-shard.md)). On the high side, an allow
+list (`receive --allow-list`) keeps values the site has cleared out of every published view.
 
 Next:
 

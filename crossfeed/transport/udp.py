@@ -84,7 +84,11 @@ def receive_forever(
     on_transfer: Callable[[Assembled], None],
     receive_buffer_bytes: int = 8 * 1024 * 1024,
     should_stop: Callable[[], bool] = lambda: False,
+    between: Callable[[], None] = lambda: None,
 ) -> None:
+    """Receive until ``should_stop`` returns true. ``between`` runs before every datagram and
+    at least twice a second, on this thread, for work that must not interleave with
+    ``on_transfer``."""
     family = socket.AF_INET6 if ":" in bind else socket.AF_INET
     with socket.socket(family, socket.SOCK_DGRAM) as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, receive_buffer_bytes)
@@ -92,6 +96,7 @@ def receive_forever(
         sock.settimeout(0.5)
         log.info("listening on %s:%d", bind, port)
         while not should_stop():
+            between()
             try:
                 datagram = sock.recv(65535)
             except TimeoutError:
