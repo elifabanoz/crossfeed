@@ -92,9 +92,13 @@ over, and blocking them costs more than blocking infrastructure an attacker set 
 `run-low` wakes every `cycle_seconds`, reads the sources that are due, and sends at most one
 transfer per stream: a snapshot when the stream has none in its epoch yet or its turn in the
 snapshot interval has come, otherwise a delta with what changed, or nothing. Each stream
-snapshots once every `snapshot_every_seconds` at a phase of its own, so the snapshots of
-different streams fall into different cycles; after a forced snapshot (a new stream, a changed
-shard count) the next one comes after one half to one and a half intervals. State lives in
+snapshots once every `snapshot_every_seconds` (12 hours) at a phase of its own, so the
+snapshots of different streams fall into different cycles. A shorter interval costs more
+bytes and shortens the wait of a stream that missed a snapshot, during a receiver outage for
+instance; [ADR 8](adr/0008-spread-rounds-and-delta-carousel.md) has the numbers. Set the high
+side's `receive --snapshot-every` to the same value, since its starvation alarm counts on it.
+After a forced snapshot (a new stream, a changed shard count) the next one comes after one
+half to one and a half intervals. State lives in
 `state_dir`: `store.sqlite3` (indicators, streams, sent transfers), `streams/<stream>.json`
 (each stream's position), `outbox/` (the newest `outbox_keep` transfers of each stream) and
 `metrics.json` (a status report rewritten every cycle, with each stream's position and
@@ -147,7 +151,7 @@ what it already has.
   rounds share one sending thread and the line rate, so a small transfer's later round waits
   while a snapshot is on the wire. On SIGINT or SIGTERM, rounds still waiting are sent at
   once. With `--once`, `run-low` waits for them, up to the last offset.
-- **Carousel.** Every cycle, each stream also sends its last `carousel` deltas (8) since its
+- **Carousel.** Every cycle, each stream also sends its last `carousel` deltas (4) since its
   latest snapshot once more, read back from the outbox. A receiver that lost one of them
   applies the copy, and the deltas waiting behind it go through with it. Without the copy, the
   stream would stay behind until its next snapshot. A receiver that already has a delta drops

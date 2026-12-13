@@ -66,7 +66,7 @@ per-source default from the configuration file, see [docs/configuration.md](docs
 `run-low` runs the whole low side in a loop: it reads the due sources into a SQLite store and
 sends each source on its own streams, split into shards so that no snapshot grows too large
 ([ADR 7](docs/adr/0007-streams-per-source-and-shard.md)). Each stream gets a snapshot every
-six hours and a delta when something changed, and every transfer is written to
+12 hours and a delta when something changed, and every transfer is written to
 `var/low/outbox/` as well. A delta's rounds go out minutes apart, and each cycle repeats every
 stream's latest deltas, so a lost delta is repaired within a cycle instead of at the next
 snapshot ([ADR 8](docs/adr/0008-spread-rounds-and-delta-carousel.md)). Sources, schedules and limits come from a TOML file:

@@ -6,9 +6,11 @@ producer = "crossfeed-low"
 key = "keys/low.key"
 state_dir = "var/low"
 # One cycle collects from every source that is due, then sends at most one transfer per
-# stream. Snapshots of different streams are spread over the snapshot interval.
+# stream. Snapshots of different streams are spread over the snapshot interval. A longer
+# interval costs fewer bytes and leaves a stream that missed a snapshot behind for longer
+# (ADR 8); the high side's `receive --snapshot-every` should match it.
 cycle_seconds = 900
-snapshot_every_seconds = 21600
+snapshot_every_seconds = 43200
 # An indicator expires after the source that reported it left it out of this many
 # consecutive full reads. Recent reads never end an indicator (ADR 6).
 expire_after_missing = 3
@@ -36,8 +38,9 @@ spread_below_bytes = 65536
 spread_offsets_seconds = [0, 30, 300]
 # Every cycle, each stream also repeats its last this many deltas since its latest snapshot,
 # once each. A receiver that lost one applies it from the copy instead of waiting for the
-# next snapshot; one that has it drops the copy. 0 turns the carousel off.
-carousel = 8
+# next snapshot; one that has it drops the copy. 0 turns the carousel off. Four cover the
+# deltas of a four-hour outage at hourly reads (ADR 8).
+carousel = 4
 
 # Confidence values below are heuristics chosen by hand, not measurements. They apply only to
 # rows that carry no confidence of their own; tune them to how much each feed is trusted.

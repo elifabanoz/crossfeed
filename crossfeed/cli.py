@@ -325,9 +325,9 @@ def build_parser() -> argparse.ArgumentParser:
     receive.add_argument(
         "--snapshot-every",
         type=int,
-        default=21600,
+        default=43200,
         help="the producer's snapshot interval in seconds; a stream silent for twice as long "
-        "raises the starvation alarm",
+        "raises the starvation alarm (default: the low side's default, 12 hours)",
     )
     receive.add_argument(
         "--taxii-index",

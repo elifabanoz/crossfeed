@@ -221,5 +221,9 @@ What it shows:
   hourly read, so *N* = 4 already covers a 4-hour outage. *N* = 8 costs more at long
   intervals and helps only with outages of 5 to 8 hours that miss the snapshot.
 
+The defaults follow from this table: a carousel of 4 and a snapshot every 12 hours, which
+cost 254 MB a day and keep the worst case after an outage at 12 hours
+([ADR 8](../docs/adr/0008-spread-rounds-and-delta-carousel.md)).
+
 The sample covers one pair of reads. Once a few days of `delta-log.jsonl` have been
 collected, pass the log with `--log` and rerun the script.

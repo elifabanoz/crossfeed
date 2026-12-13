@@ -136,7 +136,8 @@ def test_missing_file_is_reported(tmp_path):
 def test_send_defaults_spread_small_transfers_and_turn_the_carousel(tmp_path):
     send = load_config().send
     assert (send.spread_below_bytes, send.spread_offsets_seconds) == (65536, (0, 30, 300))
-    assert send.carousel == 8
+    assert send.carousel == 4
+    assert load_config().snapshot_every_seconds == 12 * 3600
     text = "[send]\ncarousel = 0\nspread_offsets_seconds = [0, 60, 600, 1200]\n"
     send = load_config(write(tmp_path, text)).send
     assert send.carousel == 0 and send.spread_offsets_seconds == (0, 60, 600, 1200)
