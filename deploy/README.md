@@ -3,7 +3,8 @@
 Two containers on an internal Docker network. The `high` container starts as root only to
 install iptables rules (accept UDP 9500 in, drop all output), then drops to an unprivileged
 user and runs the receiver. The containers reach each other by service name; no subnet is
-pinned, so the lab does not clash with other Docker networks on the host.
+pinned, so the lab does not clash with other Docker networks on the host. The `low`
+container is also on a normal network so that it can reach the feeds; `high` is not.
 
 ## Keys
 
@@ -63,6 +64,19 @@ The high side cannot send anything, not even as root:
 docker compose exec high python -c "import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b'x', ('low', 9))"
 # PermissionError: [Errno 1] Operation not permitted
 ```
+
+## Feeds
+
+[`low.toml`](low.toml) configures the loop for the lab: ThreatFox (4 shards), URLhaus (8) and
+MalwareBazaar (1), which need `CROSSFEED_ABUSECH_AUTH_KEY` set in the shell that runs
+`docker compose up`, plus the sample file, 14 streams in all. One cycle:
+
+```bash
+docker compose exec low crossfeed run-low --config /app/low.toml --once
+```
+
+[`check-streams.py`](check-streams.py) compares the low side's `metrics.json` with the high
+side's `state.json` and prints one line per stream.
 
 ## Clean up
 

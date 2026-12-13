@@ -23,6 +23,7 @@ directory for diodes that carry files rather than datagrams.
 import json
 import logging
 import math
+import sys
 import threading
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
@@ -40,6 +41,11 @@ from crossfeed.low.streams import Stream
 from crossfeed.statefile import write_atomic
 from crossfeed.stix import producer_identity
 from crossfeed.stix.normalize import stix_time
+
+try:
+    import resource
+except ImportError:  # not available on Windows
+    resource = None
 
 log = logging.getLogger(__name__)
 
@@ -64,6 +70,15 @@ def write_outbox(outbox: Path, transfer: Transfer, keep: int) -> None:
     for old in sorted(outbox.glob(f"{transfer.manifest.stream}-*.envelope.json"))[:-keep]:
         old.unlink()
         old.with_name(old.name.removesuffix(".envelope.json") + ".payload").unlink(missing_ok=True)
+
+
+def peak_rss_bytes() -> int | None:
+    """The process's peak resident memory so far, where the platform reports it."""
+    if resource is None:
+        return None
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    # Linux reports kibibytes, macOS bytes.
+    return peak if sys.platform == "darwin" else peak * 1024
 
 
 class LowRunner:
@@ -293,6 +308,7 @@ class LowRunner:
         report = {
             "updated": stix_time(now),
             "objects": self.store.counts(),
+            "peak_rss_bytes": peak_rss_bytes(),
             "near_limit": sorted(n for n, s in streams.items() if s["near_limit"]),
             "streams": streams,
         }

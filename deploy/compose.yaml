@@ -1,16 +1,22 @@
 # Simulated data diode: two containers on an internal network. The high side drops all
-# outbound traffic with iptables, so it cannot answer even if it wanted to.
+# outbound traffic with iptables, so it cannot answer even if it wanted to. The low side is
+# also attached to a normal network, so that it can reach the feeds.
 name: crossfeed-lab
 
 services:
   low:
     build: ..
     entrypoint: ["sleep", "infinity"]
+    environment:
+      # Passed through from the shell that runs `docker compose up`; unset is fine for the
+      # sample file.
+      - CROSSFEED_ABUSECH_AUTH_KEY
     volumes:
       - ./keys:/app/keys:ro
+      - ./low.toml:/app/low.toml:ro
       - ../examples:/app/examples:ro
       - low-var:/app/var
-    networks: [diode]
+    networks: [diode, outside]
 
   high:
     build: ..
@@ -30,6 +36,7 @@ services:
 networks:
   diode:
     internal: true
+  outside: {}
 
 volumes:
   low-var:

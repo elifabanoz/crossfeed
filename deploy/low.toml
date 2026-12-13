@@ -1,0 +1,21 @@
+# Lab configuration for the low container: every abuse.ch source plus the sample file, sent
+# to the high container across the simulated diode. That is 4 + 8 + 1 + 1 = 14 streams.
+[low]
+key = "/app/keys/low.key"
+state_dir = "/app/var/low"
+
+[send]
+host = "high"
+
+[sources.threatfox]
+enabled = true
+
+[sources.urlhaus]
+enabled = true
+
+[sources.malwarebazaar]
+enabled = true
+
+[files.sample]
+path = "/app/examples/indicators.sample.jsonl"
+full_every_seconds = 900

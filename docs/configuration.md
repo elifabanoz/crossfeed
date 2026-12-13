@@ -40,8 +40,8 @@ The abuse.ch full exports are served only with the Auth-Key in the URL path. cro
 that URL only when the request is sent and shows the key as `<redacted>` in every log line,
 error message and repr; redirects are refused. An export counts against a daily download
 allowance, so full reads run at most every six hours and at most four times per UTC day, and
-a failed attempt counts too. The defaults read each export twice a day. Parsing an export
-needs about four times its unzipped size in memory (about 650 MB for URLhaus in late 2026).
+a failed attempt counts too. The defaults read each export twice a day. An export is parsed
+in memory: a cycle that read both exports peaked at 670 MiB in December 2026.
 
 Each source keeps its own indicators: when two feeds report the same value, each has its
 own object with its own confidence, labels and lifecycle, and one feed dropping the value does
@@ -97,7 +97,9 @@ different streams fall into different cycles; after a forced snapshot (a new str
 shard count) the next one comes after one half to one and a half intervals. State lives in
 `state_dir`: `store.sqlite3` (indicators, streams, sent transfers), `streams/<stream>.json`
 (each stream's position), `outbox/` (the newest `outbox_keep` transfers of each stream) and
-`metrics.json` (a status report rewritten every cycle).
+`metrics.json` (a status report rewritten every cycle, with each stream's position and
+snapshot size and the process's peak memory as `peak_rss_bytes`, where the platform reports
+it).
 
 The store holds at most `max_objects` indicators; new ones beyond that are refused and
 logged. A transfer whose encoded payload exceeds `max_payload_bytes`, or whose bundle would

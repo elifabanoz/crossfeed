@@ -4,6 +4,7 @@ import dataclasses
 import itertools
 import json
 import logging
+import sys
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -582,3 +583,12 @@ def test_snapshot_near_the_decoded_limit_is_flagged(lab, caplog):
     assert "raise shards for recent-feed" in caplog.text
     assert metrics(lab)["near_limit"] == ["recent-feed.00"]
     assert metrics(lab)["streams"]["recent-feed.00"]["near_limit"] is True
+
+
+def test_metrics_report_peak_memory(lab):
+    lab.runner(RecentFeed("a" * 64)).run_once()
+    peak = metrics(lab)["peak_rss_bytes"]
+    if sys.platform == "win32":
+        assert peak is None
+    else:
+        assert peak > 10 * 1024 * 1024  # an interpreter with crossfeed loaded, in bytes
