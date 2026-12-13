@@ -20,8 +20,9 @@ back to each other:
                                                                                      digest
                                                                                      order
                                                                                         │
-                                                   TAXII 2.1 (planned) ◄── archive ◄────┤
-                                                   scanners           ◄── hash list ◄───┘
+                                                   TAXII 2.1 ◄── index ◄────────────────┤
+                                                   archive   ◄──────────────────────────┤
+                                                   scanners  ◄── hash list ◄────────────┘
 ```
 
 ## Design in one paragraph
@@ -72,6 +73,17 @@ six hours and a delta when something changed, and every transfer is written to
 crossfeed run-low --config low.toml          # add --once to run a single cycle
 ```
 
+On the high side, `receive --taxii-index` keeps an index of everything the streams hold, and
+`serve-taxii` answers TAXII 2.1 requests from it, read-only and with credentials
+([docs/taxii.md](docs/taxii.md)):
+
+```bash
+pip install -e '.[taxii]'
+crossfeed receive --trust keys --taxii-index var/high/taxii.sqlite3 --bind 127.0.0.1
+crossfeed taxii-credential --token siem      # add the printed line to taxii.toml
+crossfeed serve-taxii --config taxii.toml
+```
+
 To simulate the diode with containers (the high side has no outbound route at all), see
 [deploy/README.md](deploy/README.md).
 
@@ -83,7 +95,7 @@ crossfeed/
   stix/        indicator model, value normalization, STIX 2.1 mapping
   transport/   frame format, XOR parity, chunking, bounded reassembly, UDP
   low/         feed sources, configuration, indicator store, packager, scheduler
-  high/        intake (verify, order, apply) and sinks
+  high/        intake (verify, order, apply), sinks, allow list, TAXII index and server
 docs/          architecture, wire protocol, configuration, threat model, decision records
 deploy/        container setup that simulates a one-way link
 tests/         unit tests and a loopback end-to-end test
@@ -96,13 +108,14 @@ ThreatFox, URLhaus and MalwareBazaar (recent queries, plus full exports for Thre
 URLhaus), and a low-side loop with an indicator store, deltas, periodic snapshots, expiry and
 revocation ([ADR 6](docs/adr/0006-expiry-and-revocation.md)), with one stream per source and
 shard ([ADR 7](docs/adr/0007-streams-per-source-and-shard.md)). On the high side, an allow
-list (`receive --allow-list`) keeps values the site has cleared out of every published view.
+list (`receive --allow-list`) keeps values the site has cleared out of every published view,
+and a read-only TAXII 2.1 server serves the union of all streams.
 
 Next:
 
-1. Read-only TAXII 2.1 server on the high side, backed by the archive
-2. Pending deltas spooled to disk instead of memory
-3. Metrics (frames, recoveries, gaps, rejected transfers) for both sides
+1. Pending deltas spooled to disk instead of memory
+2. Metrics (frames, recoveries, gaps, rejected transfers) for both sides
+3. A trial with common TAXII clients and threat intelligence platforms
 
 ## Development
 

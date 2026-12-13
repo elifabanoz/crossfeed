@@ -1,4 +1,5 @@
 import argparse
+import getpass
 import json
 import logging
 import signal
@@ -14,6 +15,13 @@ from crossfeed.errors import CrossfeedError
 from crossfeed.high.allowlist import AllowList
 from crossfeed.high.intake import Intake
 from crossfeed.high.sinks import ArchiveSink, HashListSink
+from crossfeed.high.taxii.config import (
+    hash_password,
+    hash_token,
+    load_taxii_config,
+    new_token,
+)
+from crossfeed.high.taxii.index import TaxiiIndex, rebuild
 from crossfeed.low.config import ConfigError, LowConfig, load_config
 from crossfeed.low.packager import Packager
 from crossfeed.low.scheduler import LowRunner
@@ -143,6 +151,11 @@ def cmd_receive(args: argparse.Namespace) -> int:
     sinks = [ArchiveSink(args.archive)]
     if args.hash_list:
         sinks.append(HashListSink(args.hash_list, allow_list))
+    if args.taxii_index:
+        if not args.taxii_index.exists():
+            # Lost or never built: start from what the archive already holds.
+            rebuild(args.taxii_index, args.archive, args.keep_ended_days)
+        sinks.append(TaxiiIndex(args.taxii_index, args.keep_ended_days))
     intake = Intake(TrustStore.from_directory(args.trust), args.state, sinks, allow_list=allow_list)
     reassembler = Reassembler()
 
@@ -157,6 +170,39 @@ def cmd_receive(args: argparse.Namespace) -> int:
         )
     except KeyboardInterrupt:
         log.info("stopped; %s", reassembler.stats)
+    return 0
+
+
+def cmd_rebuild_index(args: argparse.Namespace) -> int:
+    count = rebuild(args.index, args.archive, args.keep_ended_days)
+    print(f"{args.index}: rebuilt from {count} archived transfers")
+    return 0
+
+
+def cmd_serve_taxii(args: argparse.Namespace) -> int:
+    config = load_taxii_config(args.config)
+    try:
+        from crossfeed.high.taxii.app import serve
+    except ImportError:
+        print("crossfeed: the TAXII server needs the taxii extra: pip install 'crossfeed[taxii]'")
+        return 1
+    serve(config)
+    return 0
+
+
+def cmd_taxii_credential(args: argparse.Namespace) -> int:
+    if args.user:
+        password = getpass.getpass(f"password for {args.user}: ")
+        if not password or password != getpass.getpass("again: "):
+            print("crossfeed: the passwords are empty or do not match", file=sys.stderr)
+            return 1
+        print("[taxii.users]")
+        print(f'"{args.user}" = "{hash_password(password)}"')
+        return 0
+    token = new_token()
+    print(f"token for {args.token} (shown once; give it to the client): {token}")
+    print("[taxii.tokens]")
+    print(f'"{args.token}" = "{hash_token(token)}"')
     return 0
 
 
@@ -226,7 +272,38 @@ def build_parser() -> argparse.ArgumentParser:
         help="values never published as active, one per line; read again when the file "
         "changes or on SIGHUP",
     )
+    receive.add_argument(
+        "--taxii-index",
+        type=Path,
+        help="keep the TAXII server's index up to date; rebuilt from the archive if missing",
+    )
+    receive.add_argument(
+        "--keep-ended-days",
+        type=int,
+        default=30,
+        help="days the TAXII index keeps an ended indicator no stream holds any more",
+    )
     receive.set_defaults(handler=cmd_receive)
+
+    rebuild_index = commands.add_parser(
+        "rebuild-index", help="rebuild the TAXII index from the archive"
+    )
+    rebuild_index.add_argument("--archive", type=Path, default=Path("var/high/archive"))
+    rebuild_index.add_argument("--index", type=Path, required=True)
+    rebuild_index.add_argument("--keep-ended-days", type=int, default=30)
+    rebuild_index.set_defaults(handler=cmd_rebuild_index)
+
+    serve_taxii = commands.add_parser("serve-taxii", help="serve the index over TAXII 2.1")
+    serve_taxii.add_argument("--config", type=Path, required=True)
+    serve_taxii.set_defaults(handler=cmd_serve_taxii)
+
+    credential = commands.add_parser(
+        "taxii-credential", help="print a password hash or a new token for the TAXII config"
+    )
+    who = credential.add_mutually_exclusive_group(required=True)
+    who.add_argument("--user", help="HTTP Basic user; asks for the password")
+    who.add_argument("--token", help="name of a new bearer token")
+    credential.set_defaults(handler=cmd_taxii_credential)
     return parser
 
 

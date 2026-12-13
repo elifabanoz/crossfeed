@@ -30,6 +30,7 @@
 | Snapshot outgrows what the receiver will decode   | one stream per source and shard keeps each snapshot small (ADR 7); the low side refuses to build a transfer over the limit, spends no sequence on it, and warns at 75 % |
 | Expired indicator lingers or a false positive returns | expiry and revocation are written into the signed objects (ADR 6); receivers decide from the object, not from their clock; a revoked value comes back only under a new id |
 | Compromised feed publishes bad data                 | not solved by transport; source allow list, per-source confidence, revocation in deltas; on the high side, an allow list of values that are never published as active, whoever reports them |
+| TAXII server misused on the protected network       | read-only, GET only; credentials required (scrypt-hashed passwords or hashed bearer tokens); refuses wildcard addresses so it never listens on the diode interface; TLS required off loopback; filter lists and page sizes are capped |
 | Stolen producer key                                 | key stays on the low side with file mode 0600; rotation by installing a new public key and removing the old one on the high side |
 
 ## Residual risks

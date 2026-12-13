@@ -34,7 +34,7 @@ LOW SIDE (connected)                              HIGH SIDE (protected)
                                  │ chunker  │═══════►│  socket  │     │ sinks        │
                                  │ + sender │ diode  └──────────┘     │  archive     │
                                  └──────────┘                         │  hash list   │
-                                 parity, rounds,                      │  (TAXII)     │
+                                 parity, rounds,                      │  TAXII index │
                                  pacing                               └──────────────┘
 ```
 
@@ -76,7 +76,10 @@ Both are tiny JSON files replaced atomically. The rules that relate them are in
 
 ## Integration points
 
-- **SIEM / TIP on the high side:** a read-only TAXII 2.1 server over the archive (planned).
+- **SIEM / TIP on the high side:** a read-only TAXII 2.1 server ([taxii.md](taxii.md)). The
+  receiver keeps its index as a sink: the union of all streams, latest version per object,
+  endings kept visible for a while, the allow list applied. The index can be rebuilt from
+  the archive at any time.
 - **File scanners on the high side:** `HashListSink` writes one SHA-256 per line, the format
   EASS reads for its local hash reputation layer. It keeps one set per stream next to the list
   (`hashes.d/<stream>.txt`) and publishes their union, so a snapshot on one stream never

@@ -202,15 +202,25 @@ def test_receive_loop_runs_its_hook_between_datagrams():
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
+    reassembler = Reassembler()
+
+    def between():
+        # Each call sends one datagram, so the loop never waits for its timeout.
+        calls.append(1)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+            sender.sendto(b"not a frame", ("127.0.0.1", port))
+
     receive_forever(
         "127.0.0.1",
         port,
-        Reassembler(),
+        reassembler,
         lambda assembled: None,
-        should_stop=lambda: len(calls) >= 2,
-        between=lambda: calls.append(1),
+        should_stop=lambda: len(calls) >= 3,
+        between=between,
     )
-    assert len(calls) == 2
+    assert len(calls) == 3
+    # The hook ran before each datagram was read.
+    assert reassembler.stats.malformed == 3
 
 
 def test_without_sighup_the_hook_does_nothing(monkeypatch, make_packager, cleared):
