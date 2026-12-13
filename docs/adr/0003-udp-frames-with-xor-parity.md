@@ -24,4 +24,7 @@ token bucket. Manifest frames are repeated within each round.
 ## Consequences
 
 - Single losses per group are free; heavier loss costs extra rounds.
+- Loss comes in bursts on real links. Sending the groups interleaved spreads a burst over
+  many groups, one block each, which parity repairs; the frame format needed no change for
+  it ([benchmarks](../../benchmarks/README.md)).
 - Overhead at k=8 is 12.5 % plus the repeated manifests.

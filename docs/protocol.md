@@ -112,6 +112,11 @@ block of a group is the XOR of its data blocks, each zero-padded to the block si
 block per group is rebuilt from the others; a rebuilt last block is trimmed using the payload
 length. Losses beyond that are covered by the next round.
 
+The order of frames within a round is not part of the protocol. The producer interleaves the
+groups (block 0 of every group, then block 1 of every group, …, parity blocks last), so that
+a burst of consecutive losses takes at most one block from each group as long as it is no
+longer than the number of groups.
+
 ## 7. Ordering
 
 The receiver stores, per stream, the `(epoch, sequence)` of the last applied transfer and

@@ -50,8 +50,12 @@ def test_every_single_loss_per_group_is_recovered(size):
 def test_two_losses_in_one_group_need_another_round():
     payload = os.urandom(5_600)
     datagrams = frames_for(payload, group_size=4)
-    data = [i for i, d in enumerate(datagrams) if decode(d).type is FrameType.DATA]
-    lossy = [d for i, d in enumerate(datagrams) if i not in data[:2]]
+    first_group = [
+        i
+        for i, d in enumerate(datagrams)
+        if decode(d).type is FrameType.DATA and decode(d).index < 4
+    ]
+    lossy = [d for i, d in enumerate(datagrams) if i not in first_group[:2]]
     reassembler = Reassembler()
     assert feed_all(reassembler, lossy) == []
     assert reassembler.in_flight == 1
@@ -124,3 +128,30 @@ def test_oversized_transfers_are_refused():
     reassembler = Reassembler(max_transfer_bytes=1_000)
     assert feed_all(reassembler, frames_for(os.urandom(5_000))) == []
     assert reassembler.stats.rejected_oversize > 0
+
+
+def test_groups_are_interleaved_with_parity_last():
+    datagrams = frames_for(os.urandom(11 * 1400), group_size=4)  # groups of 4, 4 and 3
+    order = [
+        (frame.type, frame.index)
+        for frame in map(decode, datagrams)
+        if frame.type is not FrameType.MANIFEST
+    ]
+    data = [index for kind, index in order if kind is FrameType.DATA]
+    assert data == [0, 4, 8, 1, 5, 9, 2, 6, 10, 3, 7]
+    assert order[-3:] == [(FrameType.PARITY, 0), (FrameType.PARITY, 1), (FrameType.PARITY, 2)]
+
+
+@pytest.mark.parametrize("interleave", [True, False])
+def test_a_burst_as_long_as_the_group_count_is_repaired_when_interleaved(interleave):
+    payload = os.urandom(40 * 1400)  # ten groups of four
+    datagrams = frames_for(payload, group_size=4, interleave=interleave)
+    repaired = 0
+    for start in range(len(datagrams) - 10):
+        survivors = datagrams[:start] + datagrams[start + 10 :]
+        repaired += len(assemble(survivors)) == 1
+    bursts = len(datagrams) - 10
+    if interleave:
+        assert repaired == bursts
+    else:
+        assert repaired < bursts / 10

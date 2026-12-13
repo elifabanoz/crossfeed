@@ -1,4 +1,11 @@
-"""Turn a signed transfer into an ordered list of datagrams."""
+"""Turn a signed transfer into an ordered list of datagrams.
+
+By default the groups are interleaved: the first block of every group, then the second of
+every group, and so on, with the parity blocks last. A burst of lost datagrams then takes
+one block from each of many groups, which parity repairs, instead of several blocks from one
+group, which it cannot. Losses on commodity one-way links come in bursts of up to about a
+hundred datagrams. The order is not part of the wire format: every frame names its block.
+"""
 
 import hashlib
 from dataclasses import dataclass
@@ -17,6 +24,7 @@ class ChunkingOptions:
     block_size: int = DEFAULT_BLOCK_SIZE
     group_size: int = DEFAULT_GROUP_SIZE
     manifest_copies: int = 3
+    interleave: bool = True
 
     def __post_init__(self) -> None:
         if not 256 <= self.block_size <= 8192:
@@ -49,22 +57,37 @@ def chunk_transfer(envelope: bytes, payload: bytes, options: ChunkingOptions) ->
     def manifest_frame() -> bytes:
         return Frame(type=FrameType.MANIFEST, index=0, body=envelope, **common).encode()
 
-    data_frames: list[bytes] = []
+    groups: list[list[bytes]] = []
+    parities: list[bytes] = []
     for group in range(max(fec.group_count(options.group_size, len(blocks)), 1)):
         members = (
             fec.group_range(group, options.group_size, len(blocks))
             if options.group_size
             else range(len(blocks))
         )
-        for index in members:
-            data_frames.append(
+        groups.append(
+            [
                 Frame(type=FrameType.DATA, index=index, body=blocks[index], **common).encode()
-            )
+                for index in members
+            ]
+        )
         if options.group_size:
             parity = fec.xor_blocks([blocks[index] for index in members], size)
-            data_frames.append(
+            parities.append(
                 Frame(type=FrameType.PARITY, index=group, body=parity, **common).encode()
             )
+    if options.interleave:
+        # Slot by slot across the groups (a short last group runs out early), parity last.
+        data_frames = [
+            group[slot]
+            for slot in range(max(len(group) for group in groups))
+            for group in groups
+            if slot < len(group)
+        ] + parities
+    else:
+        data_frames = []
+        for group, members in enumerate(groups):
+            data_frames += members + parities[group : group + 1]
 
     # Spread manifest copies over the transfer so a burst loss cannot take all of them.
     frames: list[bytes] = []
