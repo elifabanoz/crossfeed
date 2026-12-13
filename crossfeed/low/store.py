@@ -119,6 +119,21 @@ class ApplyResult:
     refused: int = 0
 
 
+@dataclasses.dataclass
+class Changes:
+    """What changed for one source since a point in time, by the store's own clock.
+
+    ``added`` and ``ended`` count objects that were respectively absent and active at that
+    point; an object that came and went in between is in neither count but still in
+    ``objects``, which holds the current version of everything that changed.
+    """
+
+    added: int = 0
+    changed: int = 0
+    ended: int = 0
+    objects: list[dict[str, Any]] = dataclasses.field(default_factory=list)
+
+
 @dataclasses.dataclass(frozen=True)
 class StreamRecord:
     """What the store knows about a stream it has sent on."""
@@ -390,6 +405,45 @@ class Store:
             (stream.source, stream.shards, stream.shard),
         )
         return [json.loads(row[0]) for row in rows]
+
+    def changes_since(self, stream: Stream, since: datetime | None) -> Changes:
+        """Objects of the stream with a version newer than ``since``, from any kind of read.
+
+        A new version is stamped with the read that made it: ``first_seen`` for a new
+        object, ``inactive_since`` for an ending, ``modified`` for anything else. Pending
+        flags cannot answer this, because transfers clear them every cycle. One stream at a
+        time, like a snapshot, so that memory stays bounded by the size of a shard.
+        """
+        stamp = "" if since is None else stix_time(since)
+        rows = self.db.execute(
+            "SELECT body, first_seen > :at, state FROM objects WHERE source = :source"
+            " AND shard(id, :shards) = :shard AND (first_seen > :at OR inactive_since > :at"
+            " OR json_extract(CAST(body AS TEXT), '$.modified') > :at) ORDER BY id",
+            {"source": stream.source, "shards": stream.shards, "shard": stream.shard, "at": stamp},
+        )
+        changes = Changes()
+        for body, new, state in rows:
+            changes.objects.append(json.loads(body))
+            if state == "active":
+                if new:
+                    changes.added += 1
+                else:
+                    changes.changed += 1
+            elif not new:
+                changes.ended += 1
+        return changes
+
+    def missing(self, source: str) -> int:
+        """Active objects the source left out of its latest full read, not yet expired."""
+        return self.db.execute(
+            "SELECT count(*) FROM objects WHERE source = ? AND state = 'active' AND missed > 0",
+            (source,),
+        ).fetchone()[0]
+
+    def active_count(self, source: str) -> int:
+        return self.db.execute(
+            "SELECT count(*) FROM objects WHERE source = ? AND state = 'active'", (source,)
+        ).fetchone()[0]
 
     def pending_objects(self, stream: Stream) -> list[dict[str, Any]]:
         """Objects of the stream with a version the receiver has not been sent yet."""

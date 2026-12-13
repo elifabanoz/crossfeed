@@ -10,7 +10,9 @@ with an empty snapshot. New streams go out first and closing ones last, so that 
 moving between streams reaches its new stream before it leaves the old one.
 
 Each cycle also expires indicators past their age limit and, after sending, prunes inactive
-indicators that a snapshot of their stream has already left out for long enough.
+indicators that a snapshot of their stream has already left out for long enough. After each
+full read of a source, a line in ``delta-log.jsonl`` records what changed since its previous
+one, next to the size of a snapshot.
 
 A source that fails is logged and skipped; the others still run and the cycle still sends.
 A failed recent read is retried in the next cycle. Full reads download large export files
@@ -23,8 +25,10 @@ directory for diodes that carry files rather than datagrams.
 import json
 import logging
 import math
+import sqlite3
 import sys
 import threading
+import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -34,7 +38,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from crossfeed.contract import Kind, Transfer
 from crossfeed.errors import CrossfeedError
 from crossfeed.low.config import ConfigError, LowConfig, SourceConfig
-from crossfeed.low.packager import Packager, ProducerState, TransferTooLarge
+from crossfeed.low.packager import Packager, ProducerState, TransferTooLarge, measure
 from crossfeed.low.sources.base import Mode, Source
 from crossfeed.low.store import Store, StoreError, StreamRecord
 from crossfeed.low.streams import Stream
@@ -55,6 +59,10 @@ Sender = Callable[[Transfer], None]
 # source's shard count can be raised before its snapshots stop fitting at all.
 NEAR_LIMIT = 0.75
 
+# One line per full read of a source (see LowRunner.log_delta).
+DELTA_LOG = "delta-log.jsonl"
+MAX_DELTA_LOG_BYTES = 4 * 1024 * 1024
+
 
 def outbox_stem(transfer: Transfer) -> str:
     manifest = transfer.manifest
@@ -70,6 +78,27 @@ def write_outbox(outbox: Path, transfer: Transfer, keep: int) -> None:
     for old in sorted(outbox.glob(f"{transfer.manifest.stream}-*.envelope.json"))[:-keep]:
         old.unlink()
         old.with_name(old.name.removesuffix(".envelope.json") + ".payload").unlink(missing_ok=True)
+
+
+def append_bounded(path: Path, line: bytes, limit: int) -> None:
+    """Append a line, first dropping the oldest lines if the file would pass ``limit``.
+
+    The file is cut to half the limit at a time, so trimming is rare and a log that keeps
+    growing costs one rewrite per half limit of new lines.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        size = path.stat().st_size
+    except FileNotFoundError:
+        size = 0
+    if size + len(line) > limit:
+        kept = path.read_bytes()[-(limit // 2) :]
+        # Drop the partial first line; a line longer than half the limit is dropped whole.
+        kept = kept[kept.find(b"\n") + 1 :] if b"\n" in kept else b""
+        write_atomic(path, kept + line, durable=False)
+        return
+    with path.open("ab") as handle:
+        handle.write(line)
 
 
 def peak_rss_bytes() -> int | None:
@@ -146,6 +175,7 @@ class LowRunner:
                     continue
                 if mode is Mode.FULL:
                     self.store.record_attempt(settings.name, mode, now)
+                previous = self.store.last_run(settings.name, mode)
                 try:
                     source.skipped = 0
                     indicators = list(source.parse(source.fetch(mode), mode))
@@ -178,8 +208,92 @@ class LowRunner:
                 )
                 if result.refused:
                     log.warning("store is full (%d objects)", self.config.max_objects)
+                if mode is Mode.FULL:
+                    self.log_delta(settings, previous, now, len(indicators), source.skipped)
                 # A full read covers everything a recent read right after it would return.
                 break
+
+    def log_delta(
+        self,
+        settings: SourceConfig,
+        previous: datetime | None,
+        now: datetime,
+        indicators: int,
+        skipped: int,
+    ) -> None:
+        """Append what changed since the source's previous full read to ``delta-log.jsonl``.
+
+        It answers how large a delta is next to a snapshot on real feeds: the changes since
+        the previous full read, from full and recent reads alike, encoded per stream as one
+        delta each, and the snapshot of every stream of the source as it stands now. Nothing
+        reads the file back; a failure here is logged and collection goes on.
+        """
+        started = time.monotonic()
+        name = settings.name
+        identity = source_identity(name)
+        added = changed = ended = delta_objects = snapshot_objects = 0
+        delta, snapshot = [], []
+        try:
+            # Stream by stream, so that at most one shard's objects are in memory at a time.
+            for shard in range(settings.shards):
+                stream = Stream(name, shard, settings.shards)
+                changes = self.store.changes_since(stream, previous)
+                added += changes.added
+                changed += changes.changed
+                ended += changes.ended
+                if changes.objects:
+                    delta_objects += len(changes.objects)
+                    delta.append(measure(stream.name, [identity, *changes.objects]))
+                del changes
+                objects = self.store.snapshot_objects(stream)
+                snapshot_objects += len(objects)
+                snapshot.append(measure(stream.name, [identity, *objects]))
+                del objects
+            entry = {
+                "at": stix_time(now),
+                "source": name,
+                "shards": settings.shards,
+                "previous_full_read": None if previous is None else stix_time(previous),
+                "interval_seconds": None
+                if previous is None
+                else round((now - previous).total_seconds()),
+                "indicators_read": indicators,
+                "skipped": skipped,
+                "active": self.store.active_count(name),
+                "added": added,
+                "changed": changed,
+                "ended": ended,
+                "missing": self.store.missing(name),
+                "expire_after_missing": self.config.expire_after_missing,
+                "delta": {
+                    "objects": delta_objects,
+                    "transfers": len(delta),
+                    "bytes": sum(size for size, _ in delta),
+                    "decoded_bytes": sum(size for _, size in delta),
+                },
+                "snapshot": {
+                    "objects": snapshot_objects,
+                    "transfers": len(snapshot),
+                    "bytes": sum(size for size, _ in snapshot),
+                    "decoded_bytes": sum(size for _, size in snapshot),
+                },
+            }
+            line = json.dumps(entry, sort_keys=True) + "\n"
+            append_bounded(self.config.state_dir / DELTA_LOG, line.encode(), MAX_DELTA_LOG_BYTES)
+        except (OSError, sqlite3.Error, CrossfeedError) as error:
+            log.warning("delta log for %s not written: %s", name, error)
+            return
+        log.info(
+            "delta log %s: %d added, %d changed, %d ended; delta %d bytes, snapshot %d bytes "
+            "(measured in %.1f s)",
+            name,
+            added,
+            changed,
+            ended,
+            entry["delta"]["bytes"],
+            entry["snapshot"]["bytes"],
+            time.monotonic() - started,
+        )
 
     def plan(self) -> list[tuple[Stream, bool]]:
         """The streams to package this cycle, in sending order, each with a closing flag."""

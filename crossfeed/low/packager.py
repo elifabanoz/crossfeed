@@ -42,6 +42,25 @@ class ProducerState:
         write_state(path, {"epoch": self.epoch, "sequence": self.sequence})
 
 
+def bundle_json(stream: str, epoch: int, sequence: int, objects: Sequence[dict[str, Any]]) -> bytes:
+    """The canonical bundle of one transfer; its id follows from the stream and position."""
+    bundle_id = uuid.uuid5(NAMESPACE, f"{stream}:{epoch}:{sequence}")
+    bundle = {"type": "bundle", "id": f"bundle--{bundle_id}", "objects": list(objects)}
+    return canonical_json(bundle)
+
+
+def measure(
+    stream: str, objects: Sequence[dict[str, Any]], encoding: Encoding = Encoding.GZIP
+) -> tuple[int, int]:
+    """Encoded and decoded size of a transfer of these objects, without numbering it.
+
+    Bundle ids all have the same length, so the decoded size is exact and the encoded one
+    differs from a real transfer's by a few bytes at most.
+    """
+    raw = bundle_json(stream, 0, 0, objects)
+    return len(encode_canonical(raw, encoding)), len(raw)
+
+
 class Packager:
     """Numbers, encodes and signs transfers for one stream.
 
@@ -88,12 +107,8 @@ class Packager:
         if kind is Kind.DELTA and state.sequence == 0:
             raise ValueError("the first transfer of an epoch must be a snapshot")
         sequence = state.sequence + 1
-        bundle = {
-            "type": "bundle",
-            "id": f"bundle--{uuid.uuid5(NAMESPACE, f'{self.stream}:{state.epoch}:{sequence}')}",
-            "objects": list(objects),
-        }
-        raw = canonical_json(bundle)
+        raw = bundle_json(self.stream, state.epoch, sequence, objects)
+        object_count = len(objects)
         # Checked before the sequence is persisted: a number that is issued but never sent
         # would leave the receiver waiting on a gap until the next snapshot. The decoded size
         # matters as much as the encoded one: a receiver refuses a payload that expands past
@@ -119,7 +134,7 @@ class Packager:
                 encoding=self.encoding,
                 size=len(payload),
                 sha256=hashlib.sha256(payload).hexdigest(),
-                object_count=len(bundle["objects"]),
+                object_count=object_count,
             ),
         )
         envelope = seal(manifest, self.private_key)

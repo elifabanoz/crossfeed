@@ -446,3 +446,35 @@ def test_a_snapshot_carries_an_ending_once(store):
     assert is_passive(carried["a" * 64]) and not is_passive(carried["b" * 64])
     snapshot(store, T0 + timedelta(hours=K + 1))
     assert [obj["pattern"][-66:-2] for obj in store.snapshot_objects(FEED)] == ["b" * 64]
+
+
+def test_changes_since_counts_every_kind_of_read(store):
+    apply(store, [sha("a"), sha("b"), sha("c"), sha("d")], Mode.FULL)
+    t1, t2 = T0 + timedelta(hours=1), T0 + timedelta(hours=2)
+    apply(store, [sha("e"), sha("b", labels=["new"]), sha("9")], at=t1)
+    full = [sha("a"), sha("b", labels=["new"]), sha("e"), sha("f")]
+    apply(store, [*full, sha("c", revoked=True), sha("9", revoked=True)], Mode.FULL, at=t2)
+
+    changes = store.changes_since(FEED, T0)
+    # e and f are new, b changed, c ended; 9 came and went, and d is only missing so far.
+    assert (changes.added, changes.changed, changes.ended) == (2, 1, 1)
+    assert sorted(obj["id"] for obj in changes.objects) == sorted(
+        [sha_id("b"), sha_id("c"), sha_id("e"), sha_id("f"), sha_id("9")]
+    )
+    assert store.missing("feed") == 1
+    assert store.changes_since(FEED, t2).objects == []
+    assert store.changes_since(Stream("other", 0, 1), T0).objects == []
+
+    everything = store.changes_since(FEED, None)
+    assert everything.added == store.active_count("feed") == 5
+    assert everything.ended == 0
+
+
+def test_changes_since_reads_one_shard_at_a_time(store):
+    apply(store, [sha(c) for c in "0123456789abcdef"], Mode.FULL)
+    shards = [store.changes_since(Stream("feed", s, 4), None) for s in range(4)]
+    ids = [obj["id"] for changes in shards for obj in changes.objects]
+    assert sorted(ids) == sorted(sha_id(c) for c in "0123456789abcdef")
+    for shard, changes in enumerate(shards):
+        assert {shard_of(obj["id"], 4) for obj in changes.objects} <= {shard}
+    assert sum(changes.added for changes in shards) == 16

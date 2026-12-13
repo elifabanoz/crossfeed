@@ -112,7 +112,8 @@ Working, with tests:
   exports for ThreatFox and URLhaus) and local JSONL files; an indicator store with deltas,
   periodic snapshots, expiry and revocation ([ADR 6](docs/adr/0006-expiry-and-revocation.md));
   one stream per source and shard ([ADR 7](docs/adr/0007-streams-per-source-and-shard.md));
-  a status file with stream positions, snapshot sizes and peak memory.
+  a status file with stream positions, snapshot sizes and peak memory; a log of how much
+  each full read changed next to the snapshot size.
 - **High side:** the socket read on its own thread; early deltas spooled to disk; the
   archive, a SHA-256 list for scanners, and a read-only TAXII 2.1 server over the union of
   all streams; an allow list of values the site has cleared; a status file with a

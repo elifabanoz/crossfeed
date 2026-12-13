@@ -101,6 +101,25 @@ shard count) the next one comes after one half to one and a half intervals. Stat
 snapshot size and the process's peak memory as `peak_rss_bytes`, where the platform reports
 it).
 
+After every successful full read, `run-low` appends one JSON line to `delta-log.jsonl` in
+`state_dir`. It records how much the source changed since its previous full read and what
+that weighs next to a snapshot, for sizing the link and the snapshot interval:
+
+| field | meaning |
+|---|---|
+| `at`, `previous_full_read`, `interval_seconds` | this read, the previous successful full read of the source, and the time between them (`null` on the first) |
+| `indicators_read`, `skipped` | what this read returned |
+| `active`, `added`, `changed`, `ended` | active indicators now; since the previous full read: new ones, new versions of existing ones, and endings (expired or revoked), whether a full or a recent read caused them |
+| `missing`, `expire_after_missing` | active indicators left out of the latest full read and not yet expired, and how many misses end one |
+| `delta` | `objects`, `transfers`, `bytes` (gzip) and `decoded_bytes` of the changes, encoded as one delta per stream with the source identity |
+| `snapshot` | the same for a snapshot of every stream of the source as it stands after the read |
+
+The sizes are payload bytes, without the envelope, frames or parity. In production the changes
+go out in smaller deltas cycle by cycle, so the real delta traffic is somewhat larger. Measuring
+encodes every snapshot once more, which takes seconds for a source of a few hundred thousand
+indicators. The file is kept under 4 MiB by dropping its oldest lines; a failure to write it is
+logged and does not stop the cycle.
+
 The store holds at most `max_objects` indicators; new ones beyond that are refused and
 logged. A transfer whose encoded payload exceeds `max_payload_bytes`, or whose bundle would
 decode to more than `max_decoded_bytes`, is not built, and no sequence number is spent on it.

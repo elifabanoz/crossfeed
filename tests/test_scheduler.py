@@ -1,9 +1,11 @@
 """run-low cycles against a real store and packager, delivered to a real high side intake."""
 
 import dataclasses
+import gzip
 import itertools
 import json
 import logging
+import sqlite3
 import sys
 from datetime import timedelta
 from types import SimpleNamespace
@@ -17,7 +19,7 @@ from crossfeed.errors import SourceError
 from crossfeed.high.intake import Intake
 from crossfeed.high.sinks import ArchiveSink, HashListSink
 from crossfeed.low.config import ConfigError, load_config
-from crossfeed.low.scheduler import LowRunner
+from crossfeed.low.scheduler import LowRunner, append_bounded
 from crossfeed.low.sources import JsonlSource
 from crossfeed.low.sources.base import Mode
 from crossfeed.low.store import Store, StoreError
@@ -605,3 +607,67 @@ def test_each_stream_carries_its_source_identity(lab, tmp_path):
         assert identity == source_identity(source)
         assert indicators
         assert {obj["created_by_ref"] for obj in indicators} == {identity["id"]}
+
+
+def delta_log(lab):
+    path = lab.config.state_dir / "delta-log.jsonl"
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_each_full_read_logs_its_delta_next_to_the_snapshot(lab):
+    feed = FullFeed("a" * 64, "b" * 64)
+    runner = full_runner(lab, feed, every=6 * 3600)
+    [snapshot] = runner.run_once()
+    [first] = delta_log(lab)
+    assert first["source"] == "full-feed"
+    assert first["previous_full_read"] is None and first["interval_seconds"] is None
+    assert (first["added"], first["changed"], first["ended"]) == (2, 0, 0)
+    # The measurement is the transfer that went out, but for the bundle id.
+    assert first["snapshot"]["decoded_bytes"] == len(gzip.decompress(snapshot.payload))
+    assert abs(first["snapshot"]["bytes"] - snapshot.manifest.payload.size) <= 8
+    assert first["snapshot"]["objects"] == 2 and first["snapshot"]["transfers"] == 1
+
+    feed.window = ["b" * 64, "c" * 64]
+    lab.clock.advance(timedelta(hours=6))
+    runner.run_once()
+    second = delta_log(lab)[1]
+    assert second["interval_seconds"] == 6 * 3600
+    assert second["previous_full_read"] == first["at"]
+    # "a" is left out once; it ends only after expire_after_missing full reads.
+    assert (second["added"], second["changed"], second["ended"]) == (1, 0, 0)
+    assert second["missing"] == 1 and second["expire_after_missing"] == 3
+    assert second["delta"]["objects"] == 1 and second["delta"]["transfers"] == 1
+    assert second["delta"]["bytes"] < second["snapshot"]["bytes"]
+    assert second["active"] == 3
+
+
+def test_recent_reads_write_no_delta_log(lab):
+    lab.runner(RecentFeed("a" * 64)).run_once()
+    assert delta_log(lab) == []
+
+
+def test_a_failed_delta_log_does_not_stop_the_cycle(lab, caplog, monkeypatch):
+    runner = full_runner(lab, FullFeed("a" * 64), every=6 * 3600)
+
+    def broken(*args):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(runner.store, "changes_since", broken)
+    with caplog.at_level(logging.WARNING):
+        [snapshot] = runner.run_once()
+    assert snapshot.manifest.kind is Kind.SNAPSHOT
+    assert "delta log for full-feed not written" in caplog.text
+    assert delta_log(lab) == []
+
+
+def test_delta_log_keeps_the_newest_lines_within_its_limit(tmp_path):
+    path = tmp_path / "log.jsonl"
+    lines = [f"{n:09d}\n".encode() for n in range(40)]
+    for line in lines:
+        append_bounded(path, line, limit=100)
+        assert path.stat().st_size <= 100
+    kept = path.read_bytes()
+    assert kept.endswith(lines[-1])
+    assert kept in b"".join(lines)  # whole lines, newest last, nothing reordered
