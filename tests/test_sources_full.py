@@ -46,11 +46,13 @@ def chain(error):
 # Parsing --------------------------------------------------------------------------------
 
 
-def test_threatfox_export_parses_completely():
+def test_threatfox_export_parses_every_valid_row():
     source = ThreatFoxSource(auth_key=KEY, default_confidence=50, compromised_cap=30)
     indicators = list(source.parse(TF_ZIP, Mode.FULL))
-    assert source.skipped == 0
-    assert len(indicators) == len(TF_ROWS)
+    # Two rows cannot become indicators, as in real exports: an IPv6 address and a domain
+    # with an underscore. They are counted, and the rest of the export still loads.
+    assert source.skipped == 2
+    assert len(indicators) == len(TF_ROWS) - 2
     assert {i.type for i in indicators} == set(IndicatorType)
 
 
@@ -70,11 +72,12 @@ def test_threatfox_export_tags_are_split_and_compromised_hosts_capped():
     assert by_value["192.0.2.80"].confidence <= 30
 
 
-def test_urlhaus_export_parses_completely():
+def test_urlhaus_export_parses_every_valid_row():
     source = UrlhausSource(auth_key=KEY, default_confidence=70)
     rows = json.loads((FIXTURES / "urlhaus/full.json").read_bytes())
     indicators = list(source.parse(UH_ZIP, Mode.FULL))
-    assert (len(indicators), source.skipped) == (len(rows), 0)
+    # One URL has a space in its path and is refused.
+    assert (len(indicators), source.skipped) == (len(rows) - 1, 1)
     assert all(i.first_seen is not None for i in indicators)
 
 

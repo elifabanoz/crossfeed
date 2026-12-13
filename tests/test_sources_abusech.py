@@ -110,7 +110,7 @@ def test_collect_writes_jsonl_that_pack_accepts(tmp_path, monkeypatch, capsys):
     out = tmp_path / "collected" / "threatfox.jsonl"
 
     assert main(["collect", "--source", "threatfox", "--out", str(out)]) == 0
-    assert "threatfox: 24 indicators, 0 rows skipped" in capsys.readouterr().out
+    assert "threatfox: 25 indicators, 0 rows skipped" in capsys.readouterr().out
 
     reread = JsonlSource(out)
     config = load_config()
@@ -123,6 +123,8 @@ def test_collect_writes_jsonl_that_pack_accepts(tmp_path, monkeypatch, capsys):
     pack = ["pack", "--input", str(out), "--key", str(keys / "low.key")]
     pack += ["--state", str(tmp_path / "state.json"), "--out", str(tmp_path / "outbox")]
     assert main(pack) == 0
+    # The response reports one address twice: one object for it, 24 in all, plus the
+    # source's identity.
     assert "25 objects" in capsys.readouterr().out
 
 

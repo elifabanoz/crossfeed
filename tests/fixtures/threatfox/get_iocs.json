@@ -2,6 +2,27 @@
     "query_status": "ok",
     "data": [
         {
+            "id": "1000029",
+            "ioc": "198.51.100.20:8080",
+            "threat_type": "botnet_cc",
+            "threat_type_desc": "Indicator that identifies a botnet command&control server (C&C)",
+            "ioc_type": "ip:port",
+            "ioc_type_desc": "ip:port combination that is used for botnet Command&control (C&C)",
+            "malware": "unknown",
+            "malware_printable": "Unknown malware",
+            "malware_alias": null,
+            "malware_malpedia": "https://malware-reference.example/details/unknown",
+            "confidence_level": 100,
+            "is_compromised": false,
+            "first_seen": "2026-12-12 12:40:11 UTC",
+            "last_seen": null,
+            "reference": null,
+            "reporter": "reporter",
+            "tags": [
+                "CAMPAIGN-B"
+            ]
+        },
+        {
             "id": "1000028",
             "ioc": "198.51.100.20:8080",
             "threat_type": "botnet_cc",
@@ -31,10 +52,10 @@
             "threat_type_desc": "Indicator that identifies a botnet command&control server (C&C)",
             "ioc_type": "ip:port",
             "ioc_type_desc": "ip:port combination that is used for botnet Command&control (C&C)",
-            "malware": "unknown",
-            "malware_printable": "Unknown malware",
+            "malware": "unknown_rat",
+            "malware_printable": "Unknown RAT",
             "malware_alias": null,
-            "malware_malpedia": "https://malware-reference.example/details/unknown",
+            "malware_malpedia": "https://malware-reference.example/details/unknown_rat",
             "confidence_level": 75,
             "is_compromised": false,
             "first_seen": "2026-12-12 12:21:56 UTC",
@@ -157,8 +178,18 @@
             "reference": null,
             "reporter": "reporter",
             "tags": [
-                "elf",
-                "IoT"
+                "GolfInject",
+                "PasteRun",
+                "chainhiding",
+                "js",
+                "cloaked",
+                "CAMPAIGN-A",
+                "CAMPAIGN-B",
+                "fake-update",
+                "landing-page",
+                "redirect",
+                "stage-1",
+                "TriageBot"
             ]
         },
         {

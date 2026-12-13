@@ -74,11 +74,23 @@ def test_placeholder_names_become_labels(malware, printable, label):
     assert label in indicator.labels
 
 
-def test_recorded_placeholders_become_labels():
-    row = first(lambda r: r["malware"] == "unknown_loader")
+def test_recorded_duplicates_are_parsed_as_reported():
+    # ThreatFox lists the same value under several ids; the store merges them, not the parser.
+    values = [row["ioc"] for row in ROWS]
+    twice = next(v for v in values if values.count(v) > 1)
+    source, indicators = parse([row for row in ROWS if row["ioc"] == twice])
+    assert source.skipped == 0
+    assert len({(i.type, i.value) for i in indicators}) == 1 < len(indicators)
+
+
+@pytest.mark.parametrize(
+    ("malware", "label"), [("unknown_loader", "loader"), ("unknown_rat", "rat")]
+)
+def test_recorded_placeholders_become_labels(malware, label):
+    row = first(lambda r: r["malware"] == malware)
     _, [indicator] = parse([row])
     assert indicator.malware_family is None
-    assert "loader" in indicator.labels
+    assert label in indicator.labels
 
 
 def test_compromised_hosts_are_labelled():

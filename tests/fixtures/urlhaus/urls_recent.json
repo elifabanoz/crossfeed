@@ -16,7 +16,14 @@
             "reporter": "reporter",
             "larted": "true",
             "tags": [
-                "AlphaBot"
+                "AlphaBot",
+                "bravobot",
+                "elf",
+                "ua-wget",
+                "arm",
+                "mips",
+                "x86",
+                "botnet"
             ]
         },
         {

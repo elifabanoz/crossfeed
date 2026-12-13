@@ -1,4 +1,16 @@
 {
+    "1000066": [
+        {
+            "dateadded": "2026-12-12 12:48:00 UTC",
+            "url": "http://203.0.113.40/a b.sh",
+            "url_status": "offline",
+            "last_online": null,
+            "threat": "malware_download",
+            "tags": null,
+            "urlhaus_link": "https://urlhaus.abuse.ch/url/1000066/",
+            "reporter": "reporter"
+        }
+    ],
     "1000065": [
         {
             "dateadded": "2026-12-12 12:47:20 UTC",

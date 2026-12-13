@@ -12,7 +12,7 @@
             "confidence_level": 75,
             "is_compromised": false,
             "reference": null,
-            "tags": "TriageBot",
+            "tags": "TriageBot,exe,elf,iot,dropper,packed,upx,stage-2,CAMPAIGN-A,x86",
             "anonymous": 0,
             "reporter": "reporter"
         }
@@ -517,6 +517,60 @@
             "is_compromised": false,
             "reference": null,
             "tags": null,
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000041": [
+        {
+            "ioc_value": "site02.example",
+            "ioc_type": "domain",
+            "threat_type": "botnet_cc",
+            "malware": "win.charlierat",
+            "malware_alias": null,
+            "malware_printable": "CharlieRAT",
+            "first_seen_utc": "2026-12-12 12:41:02",
+            "last_seen_utc": null,
+            "confidence_level": 90,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "charlierat",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000042": [
+        {
+            "ioc_value": "[2001:db8::10]:443",
+            "ioc_type": "ip:port",
+            "threat_type": "botnet_cc",
+            "malware": "unknown",
+            "malware_alias": null,
+            "malware_printable": "Unknown malware",
+            "first_seen_utc": "2026-12-12 12:41:30",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "CAMPAIGN-A,CAMPAIGN-B,offensive-group",
+            "anonymous": 0,
+            "reporter": "reporter"
+        }
+    ],
+    "1000043": [
+        {
+            "ioc_value": "bad_label.site01.test",
+            "ioc_type": "domain",
+            "threat_type": "botnet_cc",
+            "malware": "win.charlierat",
+            "malware_alias": null,
+            "malware_printable": "CharlieRAT",
+            "first_seen_utc": "2026-12-12 12:42:00",
+            "last_seen_utc": null,
+            "confidence_level": 75,
+            "is_compromised": false,
+            "reference": null,
+            "tags": "charlierat",
             "anonymous": 0,
             "reporter": "reporter"
         }
