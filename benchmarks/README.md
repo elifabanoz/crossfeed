@@ -94,3 +94,85 @@ What it shows:
 - **The same mean loss in longer bursts hurts less without interleaving**, because the losses
   come in fewer events. With interleaving the burst length barely matters until a burst
   approaches the number of groups; a small transfer has few groups and gains less.
+
+## Snapshot interval: `snapshot_tradeoff.py`
+
+A lost delta cannot be asked for again. Its stream stops at the gap, and it is correct again
+only when its next snapshot arrives. The snapshot interval sets both how long that takes and
+how many bytes the link carries. The script measures both for intervals of 1, 6, 12 and 24
+hours, from how fast real feeds change.
+
+- **Change rate.** Every full read appends a line to the low side's `delta-log.jsonl`
+  ([configuration](../docs/configuration.md#loop-and-limits)). The script pools all of them:
+  objects changed per hour, gzip bytes per changed object, and snapshot size per stream.
+- **Bytes on the link.** Each stream sends a snapshot once per interval, plus a delta after
+  every read that changed it. Every transfer goes through the real chunker in three rounds,
+  so frames, parity and manifest copies are all counted.
+- **Delta loss.** Deltas use the Gilbert–Elliott channels of `fec_bursts.py`, but at their
+  own size, since a delta is a block or two rather than 3 MiB.
+  - The chance of loss is computed exactly: every loss pattern of a round is enumerated,
+    and the result is checked against simulation.
+  - Two models: *independent* rounds, because the sender pauses 0.5 s between rounds,
+    far longer than these bursts; and bursts that *span* rounds, for a link whose outages
+    last longer than the pause.
+  - Snapshot loss is read from `fec_bursts.csv`.
+
+```bash
+python benchmarks/snapshot_tradeoff.py --out benchmarks/results          # the sample log
+python benchmarks/snapshot_tradeoff.py --log delta-log.jsonl --out benchmarks/results
+```
+
+[`data/delta-log.jsonl`](data/delta-log.jsonl) is the sample: the log lines `run-low` writes
+for two full reads of each export, 9.6 hours apart (12 December 2026). It holds counts and
+sizes only. [`results/snapshot_tradeoff.csv`](results/snapshot_tradeoff.csv) has every point.
+
+![Snapshot interval against bytes and recovery](results/snapshot_tradeoff.svg)
+
+**Measured change rate.** ThreatFox changed 45.6 objects an hour, at 80 bytes each after
+gzip; URLhaus changed 41.5 an hour, at 64 bytes each. Read hourly over 12 streams, that makes
+287 deltas a day of 0.5 to 1.1 KB each.
+
+**Cost and recovery**, 12 streams, 3 rounds:
+
+| snapshot every | on the link per day | of which snapshots | worst-case recovery |
+|---------------:|--------------------:|-------------------:|--------------------:|
+| 1 h            | 2.8 GB              | 99.9 %             | 1 h 15 min          |
+| 6 h            | 472 MB              | 99.2 %             | 6 h 15 min          |
+| 12 h           | 238 MB              | 98.4 %             | 12 h 15 min         |
+| 24 h           | 121 MB              | 96.8 %             | 24 h 15 min         |
+
+Worst-case recovery is the interval, plus one 15-minute cycle, plus about a second to send
+the snapshot. Each lost snapshot adds a further interval. In every channel modeled here a
+snapshot is lost with a chance of at most 2e-4.
+
+**Lost deltas** with a 6-hour snapshot interval:
+
+| mean loss | bursts of | per delta, independent | lost a day | out of date a day | per delta, bursts span rounds | lost a day | out of date a day |
+|-----------|----------:|-----------------------:|-----------:|------------------:|------------------------------:|-----------:|------------------:|
+| 0.5 %     | 10        | 6.6e-8                 | 1.9e-5     | 0.004 min         | 1.4e-3                        | 0.41       | 91 min            |
+| 1 %       | 10        | 5.3e-7                 | 1.5e-4     | 0.03 min          | 2.8e-3                        | 0.81       | 182 min           |
+| 1 %       | 80        | 9.3e-7                 | 2.7e-4     | 0.06 min          | 8.6e-3                        | 2.5        | 547 min           |
+| 5 %       | 10        | 6.7e-5                 | 0.019      | 4.3 min           | 1.4e-2                        | 4.1        | 898 min           |
+| 5 %       | 80        | 1.2e-4                 | 0.033      | 7.5 min           | 4.3e-2                        | 12         | 2580 min          |
+
+"Out of date" is summed over all streams, in stream-minutes.
+
+What it shows:
+
+- **Snapshots are the link's load, at every interval.** Deltas carry about 0.2 MB of payload
+  a day. Frames and manifest copies make that about 4 MB on the link, 18 times the payload,
+  because each tiny delta still sends a parity frame and three manifest copies per round. A
+  day of snapshots every 6 hours is 470 MB. Halving the interval doubles the cost, and
+  doubling it halves the worst-case wait.
+- **The pause between rounds protects deltas more than parity does.** A delta has about five
+  frames per round. A burst that outlasts the pause takes the same frames in all three rounds,
+  and the delta is lost: at 1 % loss in bursts of 10, a delta is lost 5000 times more often
+  than with independent rounds. Snapshots spread over thousands of frames and are not hit
+  this way. Where outages last seconds, spacing the rounds further apart helps small transfers
+  most.
+- **The interval matters only once deltas get lost.** With independent rounds and up to 2 %
+  loss, streams spend under two minutes a day out of date at any interval. The interval then
+  mostly sets the worst case, which is the number an operator has to plan for.
+
+The sample covers one pair of reads. Once a few days of `delta-log.jsonl` have been
+collected, pass the log with `--log` and rerun the script.

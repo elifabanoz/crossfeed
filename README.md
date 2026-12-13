@@ -98,7 +98,7 @@ crossfeed/
   high/        intake (verify, order, apply), sinks, allow list, TAXII index and server
 docs/          architecture, wire protocol, configuration, threat model, decision records
 deploy/        container setup that simulates a one-way link
-benchmarks/    delivery probability of parity and rounds under loss, with results
+benchmarks/    delivery under loss and the snapshot interval trade-off, with results
 tests/         unit tests and a loopback end-to-end test
 ```
 
@@ -119,7 +119,8 @@ Working, with tests:
   all streams; an allow list of values the site has cleared; a status file with a
   starvation alarm.
 - **Measurements:** delivery under independent and bursty loss for parity groups, rounds and
-  interleaving ([benchmarks](benchmarks/README.md)).
+  interleaving; the snapshot interval weighed against link bytes and recovery from a lost
+  delta, from measured feed changes ([benchmarks](benchmarks/README.md)).
 
 Next:
 
