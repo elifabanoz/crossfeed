@@ -128,7 +128,8 @@ classifies each verified transfer:
 | delta    | same epoch, `sequence < current`, or older epoch | stale |
 | delta    | same epoch, `sequence > current + 1`        | gap       |
 
-Gap deltas are held (bounded) and applied once the missing ones arrive. A new epoch is entered
+Gap deltas are held (bounded, on disk, verified again before use) and applied once the
+missing ones arrive. A new epoch is entered
 only through a snapshot. The position is written after all sinks have applied the transfer, so
 sinks must be idempotent.
 

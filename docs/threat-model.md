@@ -21,7 +21,7 @@
 | Injected frames poison reassembly of a real transfer | transfer id = hash of envelope; geometry must match; failed verification resets the transfer  |
 | Replay of an old, validly signed transfer           | per-stream `(epoch, sequence)`; older or equal positions are not applied                       |
 | Forced rollback to an old epoch                     | epochs only move forward; a lower epoch is stale                                               |
-| Memory or disk exhaustion on the high side          | caps on transfers in flight, transfer size, partial lifetime, pending deltas, decoded size     |
+| Memory or disk exhaustion on the high side          | caps on transfers in flight, transfer size, partial lifetime, decoded size; waiting deltas are spooled to disk with a count per stream and a byte total |
 | Compression bomb                                    | gzip decoded in chunks against a hard limit                                                     |
 | Malformed JSON or STIX causing parser issues        | schema validation of envelope and manifest; payload parsed only after its digest matched       |
 | Packet loss and reordering                          | parity, rounds, snapshots, gap buffering                                                        |

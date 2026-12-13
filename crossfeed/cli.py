@@ -157,6 +157,7 @@ def cmd_receive(args: argparse.Namespace) -> int:
             rebuild(args.taxii_index, args.archive, args.keep_ended_days)
         sinks.append(TaxiiIndex(args.taxii_index, args.keep_ended_days))
     intake = Intake(TrustStore.from_directory(args.trust), args.state, sinks, allow_list=allow_list)
+    intake.resume()
     reassembler = Reassembler()
 
     def on_transfer(assembled) -> None:

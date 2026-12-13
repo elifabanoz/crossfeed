@@ -74,6 +74,12 @@ Each side owns exactly one piece of durable state per stream:
 Both are tiny JSON files replaced atomically. The rules that relate them are in
 `crossfeed/contract/sequencing.py` and tabulated in [protocol.md](protocol.md#7-ordering).
 
+Deltas that arrive ahead of a gap wait in `pending/<stream>/` next to the high side's state,
+as the envelope and payload bytes received, and survive a restart. They are verified again
+when their turn comes. The spool keeps at most 256 transfers per stream (the oldest, which
+unblock progress) and 1 GiB in total (taking from the stream that holds the most); losing it
+costs only the wait for the next snapshot.
+
 ## Integration points
 
 - **SIEM / TIP on the high side:** a read-only TAXII 2.1 server ([taxii.md](taxii.md)). The

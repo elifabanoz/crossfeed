@@ -113,9 +113,8 @@ and a read-only TAXII 2.1 server serves the union of all streams.
 
 Next:
 
-1. Pending deltas spooled to disk instead of memory
-2. Metrics (frames, recoveries, gaps, rejected transfers) for both sides
-3. A trial with common TAXII clients and threat intelligence platforms
+1. Metrics (frames, recoveries, gaps, rejected transfers) for both sides
+2. A trial with common TAXII clients and threat intelligence platforms
 
 ## Development
 

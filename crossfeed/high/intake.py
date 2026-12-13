@@ -18,6 +18,7 @@ from crossfeed.contract import (
 )
 from crossfeed.errors import ContractError
 from crossfeed.high.allowlist import AllowList
+from crossfeed.high.pending import PendingSpool
 from crossfeed.high.sinks import Sink
 from crossfeed.statefile import read_state, write_state
 from crossfeed.transport import Assembled
@@ -43,15 +44,27 @@ class Intake:
         max_pending_per_stream: int = 256,
         max_decoded_bytes: int = 256 * 1024 * 1024,
         allow_list: AllowList | None = None,
+        pending_dir: Path | None = None,
+        max_pending_bytes: int = 1024 * 1024 * 1024,
     ) -> None:
         self.trust = trust
         self.allow_list = allow_list
         self.state_path = state_path
         self.sinks = list(sinks)
-        self.max_pending = max_pending_per_stream
         self.max_decoded_bytes = max_decoded_bytes
         self.positions = self._load_positions()
-        self.pending: dict[str, dict[Position, tuple[Manifest, dict[str, Any]]]] = {}
+        self.pending = PendingSpool(
+            pending_dir or state_path.parent / "pending", max_pending_per_stream, max_pending_bytes
+        )
+
+    def resume(self) -> list[Manifest]:
+        """Apply what the spool kept across a restart and is now next in line."""
+        applied = []
+        for stream in self.pending.streams():
+            if stream in self.positions:
+                self.pending.discard_up_to(stream, self.positions[stream])
+                applied.extend(self._drain(stream))
+        return applied
 
     def refresh_allow_list(self, force: bool = False) -> None:
         """Read the allow list again if it changed (or if forced, as on SIGHUP), and have
@@ -78,8 +91,9 @@ class Intake:
             self._apply(manifest, bundle)
             outcome.applied.append(manifest)
             outcome.applied.extend(self._drain(manifest.stream))
-        elif verdict is Verdict.GAP:
-            self._buffer(manifest, bundle)
+        elif verdict is Verdict.GAP and manifest.kind is Kind.DELTA:
+            # Kept as received; a snapshot never waits, the next one supersedes it anyway.
+            self.pending.put(manifest, assembled.envelope, assembled.payload)
         log.info(
             "transfer %s %s/%d/%d %s -> %s",
             identifier,
@@ -97,30 +111,31 @@ class Intake:
         position = Position(manifest.epoch, manifest.sequence)
         self.positions[manifest.stream] = position
         self._save_positions()
-        waiting = self.pending.get(manifest.stream, {})
-        for stale in [p for p in waiting if p <= position or p.epoch < position.epoch]:
-            del waiting[stale]
+        self.pending.discard_up_to(manifest.stream, position)
 
     def _drain(self, stream: str) -> list[Manifest]:
         applied = []
-        waiting = self.pending.get(stream, {})
         while True:
             current = self.positions[stream]
-            following = waiting.pop(Position(current.epoch, current.sequence + 1), None)
-            if following is None:
+            expected = Position(current.epoch, current.sequence + 1)
+            entry = self.pending.take(stream, expected)
+            if entry is None:
                 return applied
-            manifest, bundle = following
+            # Verified again: the spool is only a file on disk.
+            try:
+                manifest = open_envelope(entry.envelope, self.trust)
+                bundle = decode_payload(manifest, entry.payload, self.max_decoded_bytes)
+                if (manifest.stream, Position(manifest.epoch, manifest.sequence)) != (
+                    stream,
+                    expected,
+                ):
+                    raise ContractError("spooled transfer is not the one its name says")
+            except ContractError as error:
+                log.warning("pending %s %s dropped: %s", stream, expected, error)
+                return applied
             self._apply(manifest, bundle)
             applied.append(manifest)
-
-    def _buffer(self, manifest: Manifest, bundle: dict[str, Any]) -> None:
-        if manifest.kind is Kind.SNAPSHOT:
-            return
-        waiting = self.pending.setdefault(manifest.stream, {})
-        waiting[Position(manifest.epoch, manifest.sequence)] = (manifest, bundle)
-        while len(waiting) > self.max_pending:
-            # Keep the oldest positions: they are the ones that unblock progress.
-            del waiting[max(waiting)]
+            log.info("pending %s/%d/%d applied", stream, expected.epoch, expected.sequence)
 
     def _load_positions(self) -> dict[str, Position]:
         data = read_state(self.state_path, {"streams": {}})
