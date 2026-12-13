@@ -7,7 +7,12 @@ name = "crossfeed"
 version = "0.1.0"
 description = "One-way threat intelligence distribution across data diodes"
 readme = "README.md"
+license = {text = "Proprietary"}
 requires-python = ">=3.11"
+classifiers = [
+    "License :: Other/Proprietary License",
+    "Programming Language :: Python :: 3",
+]
 dependencies = [
     "cryptography>=42",
     "jsonschema>=4.21,<5",

@@ -6,7 +6,7 @@ RUN apt-get update \
     && useradd --system --uid 10001 --home /app crossfeed
 
 WORKDIR /app
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md LICENSE ./
 COPY crossfeed ./crossfeed
 RUN pip install --no-cache-dir .
 COPY deploy/high-entrypoint.sh /usr/local/bin/high-entrypoint

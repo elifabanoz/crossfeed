@@ -122,3 +122,9 @@ Next:
 ```bash
 ruff check . && ruff format --check . && python -m pytest -q
 ```
+
+## License
+
+All rights reserved; see [LICENSE](LICENSE). The source is published for viewing only. For
+permission to use, copy, modify or distribute it, contact Ayşenur Elif Abanoz through
+https://elifabanoz.com.
