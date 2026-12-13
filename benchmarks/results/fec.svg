@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 380" class="chart" role="img" aria-labelledby="title desc">
+<style>.chart{font:12px system-ui,-apple-system,'Segoe UI',sans-serif}.surface{fill:#ffffff}.ink{fill:#191919}.muted{fill:#666666}.grid{stroke:#e7e7e7;stroke-width:1}.axis{stroke:#c2c2c2;stroke-width:1}.ring{stroke:#ffffff}.s0{stroke:#257de0;fill:none}.f0{fill:#257de0}.s1{stroke:#f47230;fill:none}.f1{fill:#f47230}.s2{stroke:#00b894;fill:none}.f2{fill:#00b894}.s3{stroke:#f2a600;fill:none}.f3{fill:#f2a600}.s4{stroke:#ee7fac;fill:none}.f4{fill:#ee7fac}@media (prefers-color-scheme: dark){.surface{fill:#191919}.ink{fill:#efefef}.muted{fill:#9c9c9c}.grid{stroke:#303030}.axis{stroke:#474747}.ring{stroke:#191919}.s0{stroke:#338ced}.f0{fill:#338ced}.s1{stroke:#e76624}.f1{fill:#e76624}.s2{stroke:#00a888}.f2{fill:#00a888}.s3{stroke:#d28e05}.f3{fill:#d28e05}.s4{stroke:#e24d8b}.f4{fill:#e24d8b}}</style>
+<rect class="surface" width="960" height="380"/>
+<title id="title">Chance that a transfer is not delivered</title>
+<desc id="desc">Model for a 3.0 MiB payload in 1400-byte blocks under independent loss; one panel per parity group size, one line per number of rounds. The CSV next to this file has every value.</desc>
+<text class="ink" x="64" y="24" font-size="15" font-weight="600">Chance that a transfer is not delivered</text>
+<text class="muted" x="64" y="44">3.0 MiB payload, 2247 blocks of 1400 bytes, independent loss (model). Below 1e-12 is drawn on the bottom line.</text>
+<line class="s0" x1="64" y1="62" x2="82" y2="62" stroke-width="2"/><circle class="f0 ring" cx="73" cy="62" r="4" stroke-width="2"/><text class="muted" x="88" y="66">1 round</text>
+<line class="s1" x1="156" y1="62" x2="174" y2="62" stroke-width="2"/><circle class="f1 ring" cx="165" cy="62" r="4" stroke-width="2"/><text class="muted" x="180" y="66">2 rounds</text>
+<line class="s2" x1="248" y1="62" x2="266" y2="62" stroke-width="2"/><circle class="f2 ring" cx="257" cy="62" r="4" stroke-width="2"/><text class="muted" x="272" y="66">3 rounds</text>
+<line class="s3" x1="340" y1="62" x2="358" y2="62" stroke-width="2"/><circle class="f3 ring" cx="349" cy="62" r="4" stroke-width="2"/><text class="muted" x="364" y="66">4 rounds</text>
+<line class="s4" x1="432" y1="62" x2="450" y2="62" stroke-width="2"/><circle class="f4 ring" cx="441" cy="62" r="4" stroke-width="2"/><text class="muted" x="456" y="66">5 rounds</text>
+<text class="ink" x="64" y="98" font-weight="600">groups of 4</text><text class="muted" x="332" y="98" text-anchor="end">1.251 frames per block per round</text>
+<line class="grid" x1="64" y1="326.0" x2="332" y2="326.0"/>
+<text class="muted" x="56" y="330.0" text-anchor="end">1e-12</text>
+<line class="grid" x1="64" y1="271.0" x2="332" y2="271.0"/>
+<text class="muted" x="56" y="275.0" text-anchor="end">1e-9</text>
+<line class="grid" x1="64" y1="216.0" x2="332" y2="216.0"/>
+<text class="muted" x="56" y="220.0" text-anchor="end">1e-6</text>
+<line class="grid" x1="64" y1="161.0" x2="332" y2="161.0"/>
+<text class="muted" x="56" y="165.0" text-anchor="end">1e-3</text>
+<line class="grid" x1="64" y1="106.0" x2="332" y2="106.0"/>
+<text class="muted" x="56" y="110.0" text-anchor="end">1</text>
+<line class="axis" x1="64" y1="326" x2="332" y2="326"/>
+<text class="muted" x="64.0" y="344" text-anchor="start">0.1 %</text>
+<text class="muted" x="198.0" y="344" text-anchor="middle">1 %</text>
+<text class="muted" x="332.0" y="344" text-anchor="end">10 %</text>
+<polyline class="s0" points="64.0,147.3 104.3,136.3 157.7,122.3 198.0,112.8 238.3,107.0 291.7,106.0 332.0,106.0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f0 ring" cx="64.0" cy="147.3" r="4" stroke-width="2"><title>groups of 4, 1 round(s), 0.1 % loss: delivered with probability 0.994411 (failure 0.00559)</title></circle>
+<circle class="f0 ring" cx="104.3" cy="136.3" r="4" stroke-width="2"><title>groups of 4, 1 round(s), 0.2 % loss: delivered with probability 0.977874 (failure 0.0221)</title></circle>
+<circle class="f0 ring" cx="157.7" cy="122.3" r="4" stroke-width="2"><title>groups of 4, 1 round(s), 0.5 % loss: delivered with probability 0.870211 (failure 0.13)</title></circle>
+<circle class="f0 ring" cx="198.0" cy="112.8" r="4" stroke-width="2"><title>groups of 4, 1 round(s), 1 % loss: delivered with probability 0.576531 (failure 0.423)</title></circle>
+<circle class="f0 ring" cx="238.3" cy="107.0" r="4" stroke-width="2"><title>groups of 4, 1 round(s), 2 % loss: delivered with probability 0.115086 (failure 0.885)</title></circle>
+<circle class="f0 ring" cx="291.7" cy="106.0" r="4" stroke-width="2"><title>groups of 4, 1 round(s), 5 % loss: delivered with probability 2.66848e-06 (failure 1)</title></circle>
+<circle class="f0 ring" cx="332.0" cy="106.0" r="4" stroke-width="2"><title>groups of 4, 1 round(s), 10 % loss: delivered with probability 0 (failure 1)</title></circle>
+<polyline class="s1" points="64.0,257.3 104.3,235.2 157.7,206.0 198.0,183.9 238.3,161.9 291.7,132.8 332.0,112.8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f1 ring" cx="64.0" cy="257.3" r="4" stroke-width="2"><title>groups of 4, 2 round(s), 0.1 % loss: delivered with probability 1 (failure 5.62e-09)</title></circle>
+<circle class="f1 ring" cx="104.3" cy="235.2" r="4" stroke-width="2"><title>groups of 4, 2 round(s), 0.2 % loss: delivered with probability 1 (failure 8.99e-08)</title></circle>
+<circle class="f1 ring" cx="157.7" cy="206.0" r="4" stroke-width="2"><title>groups of 4, 2 round(s), 0.5 % loss: delivered with probability 0.999996 (failure 3.51e-06)</title></circle>
+<circle class="f1 ring" cx="198.0" cy="183.9" r="4" stroke-width="2"><title>groups of 4, 2 round(s), 1 % loss: delivered with probability 0.999944 (failure 5.61e-05)</title></circle>
+<circle class="f1 ring" cx="238.3" cy="161.9" r="4" stroke-width="2"><title>groups of 4, 2 round(s), 2 % loss: delivered with probability 0.999103 (failure 0.000897)</title></circle>
+<circle class="f1 ring" cx="291.7" cy="132.8" r="4" stroke-width="2"><title>groups of 4, 2 round(s), 5 % loss: delivered with probability 0.965677 (failure 0.0343)</title></circle>
+<circle class="f1 ring" cx="332.0" cy="112.8" r="4" stroke-width="2"><title>groups of 4, 2 round(s), 10 % loss: delivered with probability 0.576531 (failure 0.423)</title></circle>
+<polyline class="s2" points="64.0,326.0 104.3,326.0 157.7,290.4 198.0,257.3 238.3,224.1 291.7,180.4 332.0,147.3" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f2 ring" cx="64.0" cy="326.0" r="4" stroke-width="2"><title>groups of 4, 3 round(s), 0.1 % loss: delivered with probability 1 (failure 5.62e-15)</title></circle>
+<circle class="f2 ring" cx="104.3" cy="326.0" r="4" stroke-width="2"><title>groups of 4, 3 round(s), 0.2 % loss: delivered with probability 1 (failure 3.59e-13)</title></circle>
+<circle class="f2 ring" cx="157.7" cy="290.4" r="4" stroke-width="2"><title>groups of 4, 3 round(s), 0.5 % loss: delivered with probability 1 (failure 8.77e-11)</title></circle>
+<circle class="f2 ring" cx="198.0" cy="257.3" r="4" stroke-width="2"><title>groups of 4, 3 round(s), 1 % loss: delivered with probability 1 (failure 5.62e-09)</title></circle>
+<circle class="f2 ring" cx="238.3" cy="224.1" r="4" stroke-width="2"><title>groups of 4, 3 round(s), 2 % loss: delivered with probability 1 (failure 3.59e-07)</title></circle>
+<circle class="f2 ring" cx="291.7" cy="180.4" r="4" stroke-width="2"><title>groups of 4, 3 round(s), 5 % loss: delivered with probability 0.999912 (failure 8.77e-05)</title></circle>
+<circle class="f2 ring" cx="332.0" cy="147.3" r="4" stroke-width="2"><title>groups of 4, 3 round(s), 10 % loss: delivered with probability 0.994411 (failure 0.00559)</title></circle>
+<polyline class="s3" points="64.0,326.0 104.3,326.0 157.7,326.0 198.0,326.0 238.3,286.4 291.7,228.1 332.0,183.9" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f3 ring" cx="64.0" cy="326.0" r="4" stroke-width="2"><title>groups of 4, 4 round(s), 0.1 % loss: delivered with probability 1 (failure 5.62e-21)</title></circle>
+<circle class="f3 ring" cx="104.3" cy="326.0" r="4" stroke-width="2"><title>groups of 4, 4 round(s), 0.2 % loss: delivered with probability 1 (failure 1.44e-18)</title></circle>
+<circle class="f3 ring" cx="157.7" cy="326.0" r="4" stroke-width="2"><title>groups of 4, 4 round(s), 0.5 % loss: delivered with probability 1 (failure 2.19e-15)</title></circle>
+<circle class="f3 ring" cx="198.0" cy="326.0" r="4" stroke-width="2"><title>groups of 4, 4 round(s), 1 % loss: delivered with probability 1 (failure 5.62e-13)</title></circle>
+<circle class="f3 ring" cx="238.3" cy="286.4" r="4" stroke-width="2"><title>groups of 4, 4 round(s), 2 % loss: delivered with probability 1 (failure 1.44e-10)</title></circle>
+<circle class="f3 ring" cx="291.7" cy="228.1" r="4" stroke-width="2"><title>groups of 4, 4 round(s), 5 % loss: delivered with probability 1 (failure 2.19e-07)</title></circle>
+<circle class="f3 ring" cx="332.0" cy="183.9" r="4" stroke-width="2"><title>groups of 4, 4 round(s), 10 % loss: delivered with probability 0.999944 (failure 5.61e-05)</title></circle>
+<polyline class="s4" points="64.0,326.0 104.3,326.0 157.7,326.0 198.0,326.0 238.3,326.0 291.7,275.8 332.0,220.6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f4 ring" cx="64.0" cy="326.0" r="4" stroke-width="2"><title>groups of 4, 5 round(s), 0.1 % loss: delivered with probability 1 (failure 5.62e-27)</title></circle>
+<circle class="f4 ring" cx="104.3" cy="326.0" r="4" stroke-width="2"><title>groups of 4, 5 round(s), 0.2 % loss: delivered with probability 1 (failure 5.75e-24)</title></circle>
+<circle class="f4 ring" cx="157.7" cy="326.0" r="4" stroke-width="2"><title>groups of 4, 5 round(s), 0.5 % loss: delivered with probability 1 (failure 5.48e-20)</title></circle>
+<circle class="f4 ring" cx="198.0" cy="326.0" r="4" stroke-width="2"><title>groups of 4, 5 round(s), 1 % loss: delivered with probability 1 (failure 5.62e-17)</title></circle>
+<circle class="f4 ring" cx="238.3" cy="326.0" r="4" stroke-width="2"><title>groups of 4, 5 round(s), 2 % loss: delivered with probability 1 (failure 5.75e-14)</title></circle>
+<circle class="f4 ring" cx="291.7" cy="275.8" r="4" stroke-width="2"><title>groups of 4, 5 round(s), 5 % loss: delivered with probability 1 (failure 5.48e-10)</title></circle>
+<circle class="f4 ring" cx="332.0" cy="220.6" r="4" stroke-width="2"><title>groups of 4, 5 round(s), 10 % loss: delivered with probability 0.999999 (failure 5.62e-07)</title></circle>
+<text class="ink" x="360" y="98" font-weight="600">groups of 8</text><text class="muted" x="628" y="98" text-anchor="end">1.126 frames per block per round</text>
+<line class="grid" x1="360" y1="326.0" x2="628" y2="326.0"/>
+<line class="grid" x1="360" y1="271.0" x2="628" y2="271.0"/>
+<line class="grid" x1="360" y1="216.0" x2="628" y2="216.0"/>
+<line class="grid" x1="360" y1="161.0" x2="628" y2="161.0"/>
+<line class="grid" x1="360" y1="106.0" x2="628" y2="106.0"/>
+<line class="axis" x1="360" y1="326" x2="628" y2="326"/>
+<text class="muted" x="360.0" y="344" text-anchor="start">0.1 %</text>
+<text class="muted" x="494.0" y="344" text-anchor="middle">1 %</text>
+<text class="muted" x="628.0" y="344" text-anchor="end">10 %</text>
+<polyline class="s0" points="360.0,142.7 400.3,131.8 453.7,118.1 494.0,109.8 534.3,106.2 587.7,106.0 628.0,106.0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f0 ring" cx="360.0" cy="142.7" r="4" stroke-width="2"><title>groups of 8, 1 round(s), 0.1 % loss: delivered with probability 0.989989 (failure 0.01)</title></circle>
+<circle class="f0 ring" cx="400.3" cy="131.8" r="4" stroke-width="2"><title>groups of 8, 1 round(s), 0.2 % loss: delivered with probability 0.960732 (failure 0.0393)</title></circle>
+<circle class="f0 ring" cx="453.7" cy="118.1" r="4" stroke-width="2"><title>groups of 8, 1 round(s), 0.5 % loss: delivered with probability 0.781156 (failure 0.219)</title></circle>
+<circle class="f0 ring" cx="494.0" cy="109.8" r="4" stroke-width="2"><title>groups of 8, 1 round(s), 1 % loss: delivered with probability 0.380467 (failure 0.62)</title></circle>
+<circle class="f0 ring" cx="534.3" cy="106.2" r="4" stroke-width="2"><title>groups of 8, 1 round(s), 2 % loss: delivered with probability 0.0245545 (failure 0.975)</title></circle>
+<circle class="f0 ring" cx="587.7" cy="106.0" r="4" stroke-width="2"><title>groups of 8, 1 round(s), 5 % loss: delivered with probability 9.79649e-10 (failure 1)</title></circle>
+<circle class="f0 ring" cx="628.0" cy="106.0" r="4" stroke-width="2"><title>groups of 8, 1 round(s), 10 % loss: delivered with probability 0 (failure 1)</title></circle>
+<polyline class="s1" points="360.0,252.6 400.3,230.5 453.7,201.3 494.0,179.3 534.3,157.2 587.7,128.3 628.0,109.8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f1 ring" cx="360.0" cy="252.6" r="4" stroke-width="2"><title>groups of 8, 2 round(s), 0.1 % loss: delivered with probability 1 (failure 1.01e-08)</title></circle>
+<circle class="f1 ring" cx="400.3" cy="230.5" r="4" stroke-width="2"><title>groups of 8, 2 round(s), 0.2 % loss: delivered with probability 1 (failure 1.62e-07)</title></circle>
+<circle class="f1 ring" cx="453.7" cy="201.3" r="4" stroke-width="2"><title>groups of 8, 2 round(s), 0.5 % loss: delivered with probability 0.999994 (failure 6.32e-06)</title></circle>
+<circle class="f1 ring" cx="494.0" cy="179.3" r="4" stroke-width="2"><title>groups of 8, 2 round(s), 1 % loss: delivered with probability 0.999899 (failure 0.000101)</title></circle>
+<circle class="f1 ring" cx="534.3" cy="157.2" r="4" stroke-width="2"><title>groups of 8, 2 round(s), 2 % loss: delivered with probability 0.998387 (failure 0.00161)</title></circle>
+<circle class="f1 ring" cx="587.7" cy="128.3" r="4" stroke-width="2"><title>groups of 8, 2 round(s), 5 % loss: delivered with probability 0.939461 (failure 0.0605)</title></circle>
+<circle class="f1 ring" cx="628.0" cy="109.8" r="4" stroke-width="2"><title>groups of 8, 2 round(s), 10 % loss: delivered with probability 0.380467 (failure 0.62)</title></circle>
+<polyline class="s2" points="360.0,326.0 400.3,326.0 453.7,285.7 494.0,252.6 534.3,219.5 587.7,175.7 628.0,142.7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f2 ring" cx="360.0" cy="326.0" r="4" stroke-width="2"><title>groups of 8, 3 round(s), 0.1 % loss: delivered with probability 1 (failure 1.01e-14)</title></circle>
+<circle class="f2 ring" cx="400.3" cy="326.0" r="4" stroke-width="2"><title>groups of 8, 3 round(s), 0.2 % loss: delivered with probability 1 (failure 6.47e-13)</title></circle>
+<circle class="f2 ring" cx="453.7" cy="285.7" r="4" stroke-width="2"><title>groups of 8, 3 round(s), 0.5 % loss: delivered with probability 1 (failure 1.58e-10)</title></circle>
+<circle class="f2 ring" cx="494.0" cy="252.6" r="4" stroke-width="2"><title>groups of 8, 3 round(s), 1 % loss: delivered with probability 1 (failure 1.01e-08)</title></circle>
+<circle class="f2 ring" cx="534.3" cy="219.5" r="4" stroke-width="2"><title>groups of 8, 3 round(s), 2 % loss: delivered with probability 0.999999 (failure 6.47e-07)</title></circle>
+<circle class="f2 ring" cx="587.7" cy="175.7" r="4" stroke-width="2"><title>groups of 8, 3 round(s), 5 % loss: delivered with probability 0.999842 (failure 0.000158)</title></circle>
+<circle class="f2 ring" cx="628.0" cy="142.7" r="4" stroke-width="2"><title>groups of 8, 3 round(s), 10 % loss: delivered with probability 0.989989 (failure 0.01)</title></circle>
+<polyline class="s3" points="360.0,326.0 400.3,326.0 453.7,326.0 494.0,325.9 534.3,281.8 587.7,223.4 628.0,179.3" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f3 ring" cx="360.0" cy="326.0" r="4" stroke-width="2"><title>groups of 8, 4 round(s), 0.1 % loss: delivered with probability 1 (failure 1.01e-20)</title></circle>
+<circle class="f3 ring" cx="400.3" cy="326.0" r="4" stroke-width="2"><title>groups of 8, 4 round(s), 0.2 % loss: delivered with probability 1 (failure 2.59e-18)</title></circle>
+<circle class="f3 ring" cx="453.7" cy="326.0" r="4" stroke-width="2"><title>groups of 8, 4 round(s), 0.5 % loss: delivered with probability 1 (failure 3.95e-15)</title></circle>
+<circle class="f3 ring" cx="494.0" cy="325.9" r="4" stroke-width="2"><title>groups of 8, 4 round(s), 1 % loss: delivered with probability 1 (failure 1.01e-12)</title></circle>
+<circle class="f3 ring" cx="534.3" cy="281.8" r="4" stroke-width="2"><title>groups of 8, 4 round(s), 2 % loss: delivered with probability 1 (failure 2.59e-10)</title></circle>
+<circle class="f3 ring" cx="587.7" cy="223.4" r="4" stroke-width="2"><title>groups of 8, 4 round(s), 5 % loss: delivered with probability 1 (failure 3.95e-07)</title></circle>
+<circle class="f3 ring" cx="628.0" cy="179.3" r="4" stroke-width="2"><title>groups of 8, 4 round(s), 10 % loss: delivered with probability 0.999899 (failure 0.000101)</title></circle>
+<polyline class="s4" points="360.0,326.0 400.3,326.0 453.7,326.0 494.0,326.0 534.3,326.0 587.7,271.1 628.0,215.9" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f4 ring" cx="360.0" cy="326.0" r="4" stroke-width="2"><title>groups of 8, 5 round(s), 0.1 % loss: delivered with probability 1 (failure 1.01e-26)</title></circle>
+<circle class="f4 ring" cx="400.3" cy="326.0" r="4" stroke-width="2"><title>groups of 8, 5 round(s), 0.2 % loss: delivered with probability 1 (failure 1.04e-23)</title></circle>
+<circle class="f4 ring" cx="453.7" cy="326.0" r="4" stroke-width="2"><title>groups of 8, 5 round(s), 0.5 % loss: delivered with probability 1 (failure 9.87e-20)</title></circle>
+<circle class="f4 ring" cx="494.0" cy="326.0" r="4" stroke-width="2"><title>groups of 8, 5 round(s), 1 % loss: delivered with probability 1 (failure 1.01e-16)</title></circle>
+<circle class="f4 ring" cx="534.3" cy="326.0" r="4" stroke-width="2"><title>groups of 8, 5 round(s), 2 % loss: delivered with probability 1 (failure 1.04e-13)</title></circle>
+<circle class="f4 ring" cx="587.7" cy="271.1" r="4" stroke-width="2"><title>groups of 8, 5 round(s), 5 % loss: delivered with probability 1 (failure 9.87e-10)</title></circle>
+<circle class="f4 ring" cx="628.0" cy="215.9" r="4" stroke-width="2"><title>groups of 8, 5 round(s), 10 % loss: delivered with probability 0.999999 (failure 1.01e-06)</title></circle>
+<text class="ink" x="656" y="98" font-weight="600">groups of 16</text><text class="muted" x="924" y="98" text-anchor="end">1.064 frames per block per round</text>
+<line class="grid" x1="656" y1="326.0" x2="924" y2="326.0"/>
+<line class="grid" x1="656" y1="271.0" x2="924" y2="271.0"/>
+<line class="grid" x1="656" y1="216.0" x2="924" y2="216.0"/>
+<line class="grid" x1="656" y1="161.0" x2="924" y2="161.0"/>
+<line class="grid" x1="656" y1="106.0" x2="924" y2="106.0"/>
+<line class="axis" x1="656" y1="326" x2="924" y2="326"/>
+<text class="muted" x="656.0" y="344" text-anchor="start">0.1 %</text>
+<text class="muted" x="790.0" y="344" text-anchor="middle">1 %</text>
+<text class="muted" x="924.0" y="344" text-anchor="end">10 %</text>
+<polyline class="s0" points="656.0,137.7 696.3,126.9 749.7,114.0 790.0,107.5 830.3,106.0 883.7,106.0 924.0,106.0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f0 ring" cx="656.0" cy="137.7" r="4" stroke-width="2"><title>groups of 16, 1 round(s), 0.1 % loss: delivered with probability 0.981297 (failure 0.0187)</title></circle>
+<circle class="f0 ring" cx="696.3" cy="126.9" r="4" stroke-width="2"><title>groups of 16, 1 round(s), 0.2 % loss: delivered with probability 0.927944 (failure 0.0721)</title></circle>
+<circle class="f0 ring" cx="749.7" cy="114.0" r="4" stroke-width="2"><title>groups of 16, 1 round(s), 0.5 % loss: delivered with probability 0.634934 (failure 0.365)</title></circle>
+<circle class="f0 ring" cx="790.0" cy="107.5" r="4" stroke-width="2"><title>groups of 16, 1 round(s), 1 % loss: delivered with probability 0.17611 (failure 0.824)</title></circle>
+<circle class="f0 ring" cx="830.3" cy="106.0" r="4" stroke-width="2"><title>groups of 16, 1 round(s), 2 % loss: delivered with probability 0.00166818 (failure 0.998)</title></circle>
+<circle class="f0 ring" cx="883.7" cy="106.0" r="4" stroke-width="2"><title>groups of 16, 1 round(s), 5 % loss: delivered with probability 6.55032e-15 (failure 1)</title></circle>
+<circle class="f0 ring" cx="924.0" cy="106.0" r="4" stroke-width="2"><title>groups of 16, 1 round(s), 10 % loss: delivered with probability 0 (failure 1)</title></circle>
+<polyline class="s1" points="656.0,247.5 696.3,225.5 749.7,196.3 790.0,174.2 830.3,152.2 883.7,123.6 924.0,107.5" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f1 ring" cx="656.0" cy="247.5" r="4" stroke-width="2"><title>groups of 16, 2 round(s), 0.1 % loss: delivered with probability 1 (failure 1.91e-08)</title></circle>
+<circle class="f1 ring" cx="696.3" cy="225.5" r="4" stroke-width="2"><title>groups of 16, 2 round(s), 0.2 % loss: delivered with probability 1 (failure 3.05e-07)</title></circle>
+<circle class="f1 ring" cx="749.7" cy="196.3" r="4" stroke-width="2"><title>groups of 16, 2 round(s), 0.5 % loss: delivered with probability 0.999988 (failure 1.19e-05)</title></circle>
+<circle class="f1 ring" cx="790.0" cy="174.2" r="4" stroke-width="2"><title>groups of 16, 2 round(s), 1 % loss: delivered with probability 0.99981 (failure 0.00019)</title></circle>
+<circle class="f1 ring" cx="830.3" cy="152.2" r="4" stroke-width="2"><title>groups of 16, 2 round(s), 2 % loss: delivered with probability 0.996966 (failure 0.00303)</title></circle>
+<circle class="f1 ring" cx="883.7" cy="123.6" r="4" stroke-width="2"><title>groups of 16, 2 round(s), 5 % loss: delivered with probability 0.890221 (failure 0.11)</title></circle>
+<circle class="f1 ring" cx="924.0" cy="107.5" r="4" stroke-width="2"><title>groups of 16, 2 round(s), 10 % loss: delivered with probability 0.17611 (failure 0.824)</title></circle>
+<polyline class="s2" points="656.0,326.0 696.3,324.4 749.7,280.6 790.0,247.5 830.3,214.4 883.7,170.7 924.0,137.7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f2 ring" cx="656.0" cy="326.0" r="4" stroke-width="2"><title>groups of 16, 3 round(s), 0.1 % loss: delivered with probability 1 (failure 1.91e-14)</title></circle>
+<circle class="f2 ring" cx="696.3" cy="324.4" r="4" stroke-width="2"><title>groups of 16, 3 round(s), 0.2 % loss: delivered with probability 1 (failure 1.22e-12)</title></circle>
+<circle class="f2 ring" cx="749.7" cy="280.6" r="4" stroke-width="2"><title>groups of 16, 3 round(s), 0.5 % loss: delivered with probability 1 (failure 2.98e-10)</title></circle>
+<circle class="f2 ring" cx="790.0" cy="247.5" r="4" stroke-width="2"><title>groups of 16, 3 round(s), 1 % loss: delivered with probability 1 (failure 1.91e-08)</title></circle>
+<circle class="f2 ring" cx="830.3" cy="214.4" r="4" stroke-width="2"><title>groups of 16, 3 round(s), 2 % loss: delivered with probability 0.999999 (failure 1.22e-06)</title></circle>
+<circle class="f2 ring" cx="883.7" cy="170.7" r="4" stroke-width="2"><title>groups of 16, 3 round(s), 5 % loss: delivered with probability 0.999702 (failure 0.000298)</title></circle>
+<circle class="f2 ring" cx="924.0" cy="137.7" r="4" stroke-width="2"><title>groups of 16, 3 round(s), 10 % loss: delivered with probability 0.981297 (failure 0.0187)</title></circle>
+<polyline class="s3" points="656.0,326.0 696.3,326.0 749.7,326.0 790.0,320.9 830.3,276.7 883.7,218.3 924.0,174.2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f3 ring" cx="656.0" cy="326.0" r="4" stroke-width="2"><title>groups of 16, 4 round(s), 0.1 % loss: delivered with probability 1 (failure 1.91e-20)</title></circle>
+<circle class="f3 ring" cx="696.3" cy="326.0" r="4" stroke-width="2"><title>groups of 16, 4 round(s), 0.2 % loss: delivered with probability 1 (failure 4.88e-18)</title></circle>
+<circle class="f3 ring" cx="749.7" cy="326.0" r="4" stroke-width="2"><title>groups of 16, 4 round(s), 0.5 % loss: delivered with probability 1 (failure 7.45e-15)</title></circle>
+<circle class="f3 ring" cx="790.0" cy="320.9" r="4" stroke-width="2"><title>groups of 16, 4 round(s), 1 % loss: delivered with probability 1 (failure 1.91e-12)</title></circle>
+<circle class="f3 ring" cx="830.3" cy="276.7" r="4" stroke-width="2"><title>groups of 16, 4 round(s), 2 % loss: delivered with probability 1 (failure 4.88e-10)</title></circle>
+<circle class="f3 ring" cx="883.7" cy="218.3" r="4" stroke-width="2"><title>groups of 16, 4 round(s), 5 % loss: delivered with probability 0.999999 (failure 7.45e-07)</title></circle>
+<circle class="f3 ring" cx="924.0" cy="174.2" r="4" stroke-width="2"><title>groups of 16, 4 round(s), 10 % loss: delivered with probability 0.99981 (failure 0.00019)</title></circle>
+<polyline class="s4" points="656.0,326.0 696.3,326.0 749.7,326.0 790.0,326.0 830.3,326.0 883.7,266.0 924.0,210.9" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f4 ring" cx="656.0" cy="326.0" r="4" stroke-width="2"><title>groups of 16, 5 round(s), 0.1 % loss: delivered with probability 1 (failure 1.91e-26)</title></circle>
+<circle class="f4 ring" cx="696.3" cy="326.0" r="4" stroke-width="2"><title>groups of 16, 5 round(s), 0.2 % loss: delivered with probability 1 (failure 1.95e-23)</title></circle>
+<circle class="f4 ring" cx="749.7" cy="326.0" r="4" stroke-width="2"><title>groups of 16, 5 round(s), 0.5 % loss: delivered with probability 1 (failure 1.86e-19)</title></circle>
+<circle class="f4 ring" cx="790.0" cy="326.0" r="4" stroke-width="2"><title>groups of 16, 5 round(s), 1 % loss: delivered with probability 1 (failure 1.91e-16)</title></circle>
+<circle class="f4 ring" cx="830.3" cy="326.0" r="4" stroke-width="2"><title>groups of 16, 5 round(s), 2 % loss: delivered with probability 1 (failure 1.95e-13)</title></circle>
+<circle class="f4 ring" cx="883.7" cy="266.0" r="4" stroke-width="2"><title>groups of 16, 5 round(s), 5 % loss: delivered with probability 1 (failure 1.86e-09)</title></circle>
+<circle class="f4 ring" cx="924.0" cy="210.9" r="4" stroke-width="2"><title>groups of 16, 5 round(s), 10 % loss: delivered with probability 0.999998 (failure 1.91e-06)</title></circle>
+<text class="muted" x="494.0" y="370" text-anchor="middle">datagram loss rate (log scale)</text><text class="muted" transform="translate(16 216.0) rotate(-90)" text-anchor="middle">failure probability (log)</text>
+</svg>

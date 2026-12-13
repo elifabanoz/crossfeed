@@ -98,6 +98,7 @@ crossfeed/
   high/        intake (verify, order, apply), sinks, allow list, TAXII index and server
 docs/          architecture, wire protocol, configuration, threat model, decision records
 deploy/        container setup that simulates a one-way link
+benchmarks/    delivery probability of parity and rounds under loss, with results
 tests/         unit tests and a loopback end-to-end test
 ```
 
