@@ -40,6 +40,7 @@
 - **No confidentiality.** Transfers are signed, not encrypted. Indicators are usually not
   secret; if they are, add payload encryption with a key provisioned on the high side.
 - **Silent starvation.** An attacker on the low network can drop or flood traffic so that
-  nothing new arrives. The high side should alert when no transfer was applied for longer than
-  the snapshot interval.
+  nothing new arrives. This cannot be prevented from the high side, only noticed: a stream
+  that applied nothing for twice the snapshot interval (`receive --snapshot-every`) is logged
+  as a WARNING and listed under `starving` in the high side's `metrics.json`.
 - **Timestamps are informational.** The high side does not trust `created` for any decision.

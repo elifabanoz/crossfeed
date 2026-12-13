@@ -64,6 +64,14 @@ Three mechanisms, from cheapest to most expensive:
 Pacing on the sender (token bucket, default 10 MiB/s) prevents the most common loss cause on
 real hardware: bursts above the diode's rate.
 
+What the link loses can only be seen on the high side. The receiver writes `metrics.json`
+every few seconds and after every transfer: frame counts from reassembly (received,
+malformed, recovered blocks, completed), transfers by outcome (applied, gap, duplicate,
+stale, rejected), the spool, and per stream its position and when it last applied
+something. Every stream gets a snapshot once per interval even when nothing changed, so a
+stream silent for twice that interval is starving: logged as a WARNING and flagged in the
+file. The low side writes its own `metrics.json` ([configuration.md](configuration.md)).
+
 ## Ordering and state
 
 Each side owns exactly one piece of durable state per stream:

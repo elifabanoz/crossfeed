@@ -1,8 +1,10 @@
 """High side: verify assembled transfers and apply them in stream order."""
 
 import logging
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +23,7 @@ from crossfeed.high.allowlist import AllowList
 from crossfeed.high.pending import PendingSpool
 from crossfeed.high.sinks import Sink
 from crossfeed.statefile import read_state, write_state
+from crossfeed.stix.normalize import stix_time
 from crossfeed.transport import Assembled
 
 log = logging.getLogger(__name__)
@@ -35,6 +38,15 @@ class Outcome:
     applied: list[Manifest] = field(default_factory=list)
 
 
+@dataclass
+class StreamStatus:
+    """What the receiver knows of a stream besides its position, by its own clock."""
+
+    applied_at: str | None = None
+    # False after an empty snapshot: the producer closed the stream and sends no more.
+    open: bool = True
+
+
 class Intake:
     def __init__(
         self,
@@ -46,7 +58,13 @@ class Intake:
         allow_list: AllowList | None = None,
         pending_dir: Path | None = None,
         max_pending_bytes: int = 1024 * 1024 * 1024,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
+        self.clock = clock
+        # Transfers by outcome since start: rejected, and each verdict; "applied" also
+        # counts deltas applied from the spool.
+        self.counts: Counter[str] = Counter()
+        self.status: dict[str, StreamStatus] = {}
         self.trust = trust
         self.allow_list = allow_list
         self.state_path = state_path
@@ -83,9 +101,11 @@ class Intake:
             bundle = decode_payload(manifest, assembled.payload, self.max_decoded_bytes)
         except ContractError as error:
             log.warning("transfer %s rejected: %s", identifier, error)
+            self.counts["rejected"] += 1
             return Outcome(identifier, None, rejected=str(error))
 
         verdict = classify(self.positions.get(manifest.stream), manifest)
+        self.counts[str(verdict)] += 1
         outcome = Outcome(identifier, verdict, manifest)
         if verdict is Verdict.APPLY:
             self._apply(manifest, bundle)
@@ -110,6 +130,11 @@ class Intake:
             sink.apply(manifest, bundle)
         position = Position(manifest.epoch, manifest.sequence)
         self.positions[manifest.stream] = position
+        status = self.status.setdefault(manifest.stream, StreamStatus())
+        status.applied_at = stix_time(self.clock())
+        if manifest.kind is Kind.SNAPSHOT:
+            status.open = manifest.payload.object_count > 0
+        self.counts["applied"] += 1
         self._save_positions()
         self.pending.discard_up_to(manifest.stream, position)
 
@@ -139,14 +164,20 @@ class Intake:
 
     def _load_positions(self) -> dict[str, Position]:
         data = read_state(self.state_path, {"streams": {}})
-        return {
-            name: Position(int(value["epoch"]), int(value["sequence"]))
-            for name, value in data.get("streams", {}).items()
-        }
+        positions = {}
+        for name, value in data.get("streams", {}).items():
+            positions[name] = Position(int(value["epoch"]), int(value["sequence"]))
+            self.status[name] = StreamStatus(value.get("applied_at"), bool(value.get("open", True)))
+        return positions
 
     def _save_positions(self) -> None:
-        streams = {
-            name: {"epoch": position.epoch, "sequence": position.sequence}
-            for name, position in sorted(self.positions.items())
-        }
+        streams = {}
+        for name, position in sorted(self.positions.items()):
+            status = self.status.get(name, StreamStatus())
+            streams[name] = {
+                "epoch": position.epoch,
+                "sequence": position.sequence,
+                "applied_at": status.applied_at,
+                "open": status.open,
+            }
         write_state(self.state_path, {"streams": streams})

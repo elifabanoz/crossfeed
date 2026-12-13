@@ -6,7 +6,7 @@ import signal
 import sys
 import threading
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from crossfeed.contract import Kind, Transfer, TrustStore, decode_payload, open_envelope
@@ -14,6 +14,7 @@ from crossfeed.contract.keys import generate_key, key_id, load_private_key, writ
 from crossfeed.errors import CrossfeedError
 from crossfeed.high.allowlist import AllowList
 from crossfeed.high.intake import Intake
+from crossfeed.high.monitor import Monitor
 from crossfeed.high.sinks import ArchiveSink, HashListSink
 from crossfeed.high.taxii.config import (
     hash_password,
@@ -159,18 +160,29 @@ def cmd_receive(args: argparse.Namespace) -> int:
     intake = Intake(TrustStore.from_directory(args.trust), args.state, sinks, allow_list=allow_list)
     intake.resume()
     reassembler = Reassembler()
+    monitor = Monitor(
+        args.metrics or args.state.with_name("metrics.json"),
+        intake,
+        reassembler,
+        snapshot_every=timedelta(seconds=args.snapshot_every),
+    )
+    reload = reload_on_hangup(intake)
 
     def on_transfer(assembled) -> None:
         outcome = intake.handle(assembled)
         if outcome.rejected:
             reassembler.forget_completed(assembled.transfer_id)
+        monitor.tick(force=True)
+
+    def between() -> None:
+        reload()
+        monitor.tick()
 
     try:
-        receive_forever(
-            args.bind, args.port, reassembler, on_transfer, between=reload_on_hangup(intake)
-        )
+        receive_forever(args.bind, args.port, reassembler, on_transfer, between=between)
     except KeyboardInterrupt:
         log.info("stopped; %s", reassembler.stats)
+    monitor.tick(force=True)
     return 0
 
 
@@ -272,6 +284,16 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="values never published as active, one per line; read again when the file "
         "changes or on SIGHUP",
+    )
+    receive.add_argument(
+        "--metrics", type=Path, help="status file (default: metrics.json next to --state)"
+    )
+    receive.add_argument(
+        "--snapshot-every",
+        type=int,
+        default=21600,
+        help="the producer's snapshot interval in seconds; a stream silent for twice as long "
+        "raises the starvation alarm",
     )
     receive.add_argument(
         "--taxii-index",
