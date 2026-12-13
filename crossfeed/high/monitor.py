@@ -24,6 +24,7 @@ from crossfeed.high.intake import Intake
 from crossfeed.statefile import write_atomic
 from crossfeed.stix.normalize import parse_stix_time, stix_time
 from crossfeed.transport import Reassembler
+from crossfeed.transport.udp import SocketStats
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +38,9 @@ class Monitor:
         snapshot_every: timedelta = timedelta(hours=6),
         write_every: timedelta = timedelta(seconds=10),
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        socket_stats: SocketStats | None = None,
     ) -> None:
+        self.socket_stats = socket_stats
         self.path = path
         self.intake = intake
         self.reassembler = reassembler
@@ -100,6 +103,7 @@ class Monitor:
         report = {
             "updated": stix_time(now),
             "started": stix_time(self.started),
+            "socket": None if self.socket_stats is None else dataclasses.asdict(self.socket_stats),
             "frames": dataclasses.asdict(self.reassembler.stats),
             "transfers": dict(sorted(intake.counts.items())),
             "pending": {"transfers": intake.pending.count, "bytes": intake.pending.total},

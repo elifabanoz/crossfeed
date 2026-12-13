@@ -31,7 +31,7 @@ from crossfeed.low.store import Store
 from crossfeed.statefile import write_atomic
 from crossfeed.stix import source_identity, to_stix
 from crossfeed.transport import ChunkingOptions, Reassembler, chunk_transfer
-from crossfeed.transport.udp import SendOptions, receive_forever, send_frames
+from crossfeed.transport.udp import SendOptions, SocketStats, receive_forever, send_frames
 
 log = logging.getLogger("crossfeed")
 
@@ -160,11 +160,13 @@ def cmd_receive(args: argparse.Namespace) -> int:
     intake = Intake(TrustStore.from_directory(args.trust), args.state, sinks, allow_list=allow_list)
     intake.resume()
     reassembler = Reassembler()
+    socket_stats = SocketStats()
     monitor = Monitor(
         args.metrics or args.state.with_name("metrics.json"),
         intake,
         reassembler,
         snapshot_every=timedelta(seconds=args.snapshot_every),
+        socket_stats=socket_stats,
     )
     reload = reload_on_hangup(intake)
 
@@ -179,7 +181,15 @@ def cmd_receive(args: argparse.Namespace) -> int:
         monitor.tick()
 
     try:
-        receive_forever(args.bind, args.port, reassembler, on_transfer, between=between)
+        receive_forever(
+            args.bind,
+            args.port,
+            reassembler,
+            on_transfer,
+            between=between,
+            queue_frames=args.queue_frames,
+            stats=socket_stats,
+        )
     except KeyboardInterrupt:
         log.info("stopped; %s", reassembler.stats)
     monitor.tick(force=True)
@@ -284,6 +294,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="values never published as active, one per line; read again when the file "
         "changes or on SIGHUP",
+    )
+    receive.add_argument(
+        "--queue-frames",
+        type=int,
+        default=32768,
+        help="datagrams held between the reading and the processing thread",
     )
     receive.add_argument(
         "--metrics", type=Path, help="status file (default: metrics.json next to --state)"

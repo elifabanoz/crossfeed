@@ -10,6 +10,7 @@ from crossfeed.contract import Kind
 from crossfeed.high.intake import Intake
 from crossfeed.high.monitor import Monitor
 from crossfeed.transport import Assembled, Reassembler
+from crossfeed.transport.udp import SocketStats
 
 HOUR = timedelta(hours=1)
 
@@ -141,3 +142,16 @@ def test_the_file_is_written_at_most_every_few_seconds(receiver):
     clock.now += timedelta(seconds=5)
     monitor.tick()
     assert report(path)["updated"] != first
+
+
+def test_socket_counters_are_reported(receiver, tmp_path, trust):
+    clock, _, path = receiver
+    intake = Intake(trust, tmp_path / "high" / "state.json", [], clock=clock)
+    stats = SocketStats(datagrams=10, queue_full=3, queue_peak=7)
+    Monitor(path, intake, Reassembler(), clock=clock, socket_stats=stats).tick()
+    assert report(path)["socket"] == {
+        "datagrams": 10,
+        "oversize": 0,
+        "queue_full": 3,
+        "queue_peak": 7,
+    }

@@ -61,11 +61,15 @@ Three mechanisms, from cheapest to most expensive:
    resets the stream. The low side sends one periodically; the high side converges without
    anyone intervening.
 
-Pacing on the sender (token bucket, default 10 MiB/s) prevents the most common loss cause on
-real hardware: bursts above the diode's rate.
+Pacing on the sender (token bucket, default 10 MiB/s) prevents bursts above the diode's
+rate. On the receiver, a thread of its own reads the socket into a bounded queue
+(`receive --queue-frames`, 32768 datagrams), so that verifying and applying a large transfer
+never leaves the kernel's socket buffer unread: on commodity one-way links most loss is a
+receiver that did not read in time. What the queue cannot hold is dropped and counted.
 
 What the link loses can only be seen on the high side. The receiver writes `metrics.json`
-every few seconds and after every transfer: frame counts from reassembly (received,
+every few seconds and after every transfer: socket counters (datagrams read, dropped because
+the queue was full, the queue's peak), frame counts from reassembly (received,
 malformed, recovered blocks, completed), transfers by outcome (applied, gap, duplicate,
 stale, rejected), the spool, and per stream its position and when it last applied
 something. Every stream gets a snapshot once per interval even when nothing changed, so a
