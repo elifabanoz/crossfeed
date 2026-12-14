@@ -1,7 +1,41 @@
 # crossfeed
 
-crossfeed carries threat intelligence across a data diode into networks that have no return
-path to the internet.
+crossfeed carries threat intelligence as signed STIX 2.1 one way across a data diode, into a
+network that cannot ask for anything back.
+
+```
+ LOW SIDE (connected)
+
+   feeds ────► normalize ────► store ────► delta or ────► sign ────► frames + XOR parity
+   abuse.ch,   to STIX 2.1     SQLite      snapshot,      Ed25519    3 rounds, interleaved;
+   JSONL                                   per stream                recent deltas repeated
+                                                                        │
+ ════════════════════════════ data diode: UDP, one way ═════════════════╪═════════════════
+                                                                        ▼
+ HIGH SIDE (protected, no route out)
+
+   TAXII 2.1 ◄──── index ◄──────┐
+   scanners ◄──── SHA-256 list ◄┼──── apply ◄────── verify ◄──────── reassemble
+   archive ◄────────────────────┘     in order;       size,            bounded
+                                      early deltas    signature,
+                                      wait on disk    digest
+```
+
+## Results so far
+
+| what | result | kind | where |
+|---|---|---|---|
+| Change between two full reads of ThreatFox and URLhaus, 9.6 hours apart (12 December 2026) | 834 indicators; delta 63 KB against a 33.6 MB snapshot (0.19 %), gzip | measured | [`benchmarks/data/delta-log.jsonl`](benchmarks/data/delta-log.jsonl) |
+| Peak memory of the low side reading both full exports | 670 MiB | measured, container lab, December 2026 | [docs/configuration.md](docs/configuration.md) |
+| 3 MiB transfers lost at 1 % mean loss in bursts of 10 datagrams, 3 rounds | 13 of 20 000 with the parity groups sent one after another, none with them interleaved | model: simulated channel, decoder checked against the real reassembler | [benchmarks](benchmarks/README.md), [`fec_bursts.csv`](benchmarks/results/fec_bursts.csv) |
+| Default settings (snapshot every 12 h, last 4 deltas repeated), 12 streams | 254 MB a day on the link; a lost delta repaired by the next 15-minute cycle, if its repeat arrives | model, from the measured change rate | [benchmarks](benchmarks/README.md), [`snapshot_carousel.csv`](benchmarks/results/snapshot_carousel.csv) |
+
+The link figures come from models and from a container lab that simulates the diode; crossfeed
+has not yet run across diode hardware.
+
+![Chance that a 3 MiB transfer is not delivered under bursty loss, with and without interleaving](benchmarks/results/fec_bursts.svg)
+
+## Why
 
 Normal TI sharing uses TAXII, which works by request and response. A protected network behind a
 unidirectional gateway can't send requests, so its SIEM, sandbox and scanners keep working with
@@ -13,17 +47,6 @@ back to each other:
 - **High side (protected):** reassembles the transfers, checks signature and digest, applies
   them in order, and serves the result locally: as an archive for a TAXII 2.1 server, and as
   a plain SHA-256 list for file scanners.
-
-```
- feeds ──► collect ──► normalize ──► package+sign ──► UDP ══[diode]══► reassemble ──► verify
-                       (STIX 2.1)    (manifest/1)     parity, rounds   bounded       signature
-                                                                                     digest
-                                                                                     order
-                                                                                        │
-                                                   TAXII 2.1 ◄── index ◄────────────────┤
-                                                   archive   ◄──────────────────────────┤
-                                                   scanners  ◄── hash list ◄────────────┘
-```
 
 ## Design in one paragraph
 
